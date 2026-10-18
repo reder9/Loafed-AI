@@ -52,7 +52,7 @@ function handleLoafedMessage(event) {
   const logoUrl = 'https://loafed.redersoft.com/static/logo.png';
   const websiteUrl = 'https://loafed.redersoft.com';
 
-  let subject = 'Loafed AI -- Your Baker Verification Code';
+  let subject = `Your Loafed AI verification code is ${code}`;
   let title = 'Welcome to the Feline Bakery';
   let badgeText = 'BAKER VERIFICATION';
   let introParagraph = 'Thank you for joining Loafed AI, the Feline Posture &amp; Silhouette Certification Bureau. Enter the 6-digit verification code below to verify your email and activate your Baker profile:';
@@ -60,21 +60,21 @@ function handleLoafedMessage(event) {
   let reasonText = 'This code is required to confirm your email address and enable official leaderboard loaf submissions.';
 
   if (event.triggerSource === 'CustomMessage_ResendCode') {
-    subject = 'Loafed AI -- Your New Verification Code';
+    subject = `Your new Loafed AI verification code is ${code}`;
     title = 'New Verification Code';
     badgeText = 'CODE RESEND';
     introParagraph = 'We received a request to resend your verification code for Loafed AI. Enter the 6-digit code below to complete your email verification:';
     codeLabel = 'UPDATED VERIFICATION CODE';
     reasonText = 'Enter this new code on the verification screen to activate your Baker account.';
   } else if (event.triggerSource === 'CustomMessage_ForgotPassword') {
-    subject = 'Loafed AI -- Password Reset Code';
+    subject = `Reset your Loafed AI password: ${code}`;
     title = 'Reset Your Password';
     badgeText = 'ACCOUNT SECURITY';
     introParagraph = 'We received a request to reset the password for your Loafed AI Baker account. Enter the 6-digit code below to proceed with setting a new password:';
     codeLabel = 'PASSWORD RESET CODE';
     reasonText = 'If you did not request a password reset, you can safely ignore this email. Your current password remains secure.';
   } else if (event.triggerSource === 'CustomMessage_UpdateUserAttribute' || event.triggerSource === 'CustomMessage_VerifyUserAttribute') {
-    subject = 'Loafed AI -- Confirm Email Change';
+    subject = `Confirm your Loafed AI email update: ${code}`;
     title = 'Verify Updated Email';
     badgeText = 'EMAIL UPDATE';
     introParagraph = 'Please enter the verification code below to confirm your updated email address for your Loafed AI account:';
@@ -144,8 +144,12 @@ function handleLoafedMessage(event) {
   </style>
 </head>
 <body style="margin: 0; padding: 0; background-color: #fffaf4; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #292524; -webkit-font-smoothing: antialiased;">
-  <div style="display: none; font-size: 1px; color: #fffaf4; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden;">
-    Your Loafed AI verification code is ${code}. Enter this code to verify your Baker account.
+  <!-- Preheader / Preview Text -->
+  <div style="display: none; max-height: 0px; overflow: hidden; mso-hide: all;">
+    Your Loafed AI verification code is ${code}. Enter this code on the verification screen to activate your Baker account.
+  </div>
+  <div style="display: none; max-height: 0px; overflow: hidden; mso-hide: all;">
+    &#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;
   </div>
 
   <table width="100%" border="0" cellspacing="0" cellpadding="0" class="outer-wrapper" style="background-color: #fffaf4; padding: 36px 16px 48px 16px;">
@@ -236,8 +240,11 @@ function handleLoafedMessage(event) {
 
           <tr>
             <td class="footer-td" style="background-color: #fafaf9; border-top: 1px solid #f5f5f4; padding: 22px 32px; text-align: center;">
-              <p style="font-size: 11px; color: #78716c; line-height: 1.6; margin: 0 0 8px 0;">
-                <strong>Loafed AI</strong> &bull; An open feline posture appreciation project by <a href="https://redersoft.com" target="_blank" style="color: #ea580c; text-decoration: none; font-weight: 700;">RederSoft</a>
+              <p style="font-size: 11px; color: #78716c; line-height: 1.6; margin: 0 0 6px 0;">
+                Sent by <strong>RederSoft</strong> on behalf of <strong>Loafed AI</strong> &bull; <a href="https://loafed.redersoft.com" target="_blank" style="color: #ea580c; text-decoration: none; font-weight: 700;">loafed.redersoft.com</a>
+              </p>
+              <p style="font-size: 11px; color: #78716c; line-height: 1.5; margin: 0 0 8px 0;">
+                This is an automated transactional security message. If you did not request this code, no action is needed.
               </p>
               <p style="font-size: 11px; color: #a8a29e; line-height: 1.5; margin: 0;">
                 <a href="${websiteUrl}/leaderboard" target="_blank" style="color: #78716c; text-decoration: underline;">Leaderboard</a> &bull;

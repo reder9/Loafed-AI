@@ -17,7 +17,7 @@ test('Cognito CustomMessage Lambda - Loafed AI Sign-Up Email', async () => {
   };
 
   const result = await lambda.handler(event);
-  assert.equal(result.response.emailSubject, 'Loafed AI -- Your Baker Verification Code');
+  assert.equal(result.response.emailSubject, 'Your Loafed AI verification code is 123456');
   assert.match(result.response.emailMessage, /123456/);
   assert.match(result.response.emailMessage, /Feline Posture/);
   assert.match(result.response.emailMessage, /BAKER VERIFICATION/);
@@ -35,7 +35,7 @@ test('Cognito CustomMessage Lambda - Loafed AI Resend Code', async () => {
   };
 
   const result = await lambda.handler(event);
-  assert.equal(result.response.emailSubject, 'Loafed AI -- Your New Verification Code');
+  assert.equal(result.response.emailSubject, 'Your new Loafed AI verification code is 654321');
   assert.match(result.response.emailMessage, /654321/);
   assert.match(result.response.emailMessage, /CODE RESEND/);
 });
@@ -52,7 +52,7 @@ test('Cognito CustomMessage Lambda - Loafed AI Forgot Password', async () => {
   };
 
   const result = await lambda.handler(event);
-  assert.equal(result.response.emailSubject, 'Loafed AI -- Password Reset Code');
+  assert.equal(result.response.emailSubject, 'Reset your Loafed AI password: 999888');
   assert.match(result.response.emailMessage, /999888/);
   assert.match(result.response.emailMessage, /Reset Your Password/);
 });

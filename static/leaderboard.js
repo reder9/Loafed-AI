@@ -2267,7 +2267,7 @@ document.addEventListener('DOMContentLoaded', () => {
           pendingAuthPassword = password;
           if (authVerifyEmailDisplay) authVerifyEmailDisplay.textContent = email;
           switchAuthView('verify');
-          showAuthNotice(authVerifyNotice, 'Account created! Enter the 6-digit verification code sent to your email.', 'success');
+          showAuthNotice(authVerifyNotice, 'Account created! Enter the 6-digit verification code sent to your email from noreply@redersoft.com.', 'success');
         }
       } catch (err) {
         showAuthNotice(authNotice, err.message || 'An error occurred.');
@@ -2340,7 +2340,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Could not resend code.');
-        showAuthNotice(authVerifyNotice, 'A fresh 6-digit verification code has been emailed to you.', 'success');
+        showAuthNotice(authVerifyNotice, 'A fresh 6-digit verification code has been emailed to you from noreply@redersoft.com.', 'success');
       } catch (err) {
         showAuthNotice(authVerifyNotice, err.message || 'Could not resend code.', 'error');
       }
@@ -2393,7 +2393,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (!res.ok) throw new Error(data.detail || 'Could not send reset code.');
           if (authForgotStep2) authForgotStep2.classList.remove('hidden');
           if (authForgotSubmitBtnText) authForgotSubmitBtnText.textContent = 'Update Password & Sign In';
-          showAuthNotice(authForgotNotice, 'Reset code sent! Check your email inbox.', 'success');
+          showAuthNotice(authForgotNotice, 'Reset code sent! Check your email inbox (from noreply@redersoft.com).', 'success');
         } else {
           const code = authForgotCodeInput ? authForgotCodeInput.value.trim() : '';
           const newPassword = authForgotNewPassInput ? authForgotNewPassInput.value : '';

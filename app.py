@@ -2160,7 +2160,8 @@ async def email_signup(req: EmailSignUpRequest):
             ClientId=COGNITO_CLIENT_ID,
             Username=email,
             Password=password,
-            UserAttributes=user_attrs
+            UserAttributes=user_attrs,
+            ClientMetadata={"app": "loafed"}
         )
         return {
             "user_confirmed": resp.get("UserConfirmed", False),
@@ -2244,7 +2245,8 @@ async def email_resend_code(req: EmailResendRequest):
     try:
         client.resend_confirmation_code(
             ClientId=COGNITO_CLIENT_ID,
-            Username=email
+            Username=email,
+            ClientMetadata={"app": "loafed"}
         )
         return {"status": "code_resent", "message": "A fresh 6-digit verification code has been emailed to you."}
     except ClientError as e:
@@ -2263,7 +2265,8 @@ async def email_forgot_password(req: ForgotPasswordRequest):
     try:
         client.forgot_password(
             ClientId=COGNITO_CLIENT_ID,
-            Username=email
+            Username=email,
+            ClientMetadata={"app": "loafed"}
         )
         return {"status": "reset_code_sent", "message": "Password reset code sent to your email."}
     except ClientError as e:
