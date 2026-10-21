@@ -1,53 +1,449 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="scroll-smooth">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fff8ee">
   <meta name="robots" content="index,follow">
-  <meta name="description" content="Loafed AI terms of service, age restriction, AI-provider disclosures, and service limitations.">
+  <meta name="description" content="Loafed AI terms of service, age restriction, AI-provider disclosures, service limitations, and novelty entertainment policy.">
   <link rel="canonical" href="https://loafed.redersoft.com/terms.html">
+  <link rel="alternate" hreflang="x-default" href="https://loafed.redersoft.com/terms.html">
+  <link rel="alternate" hreflang="en" href="https://loafed.redersoft.com/terms.html">
   <title>Terms of Service — LoafedAI</title>
-  <link rel="stylesheet" href="/static/tailwind.min.css">
-  <link rel="stylesheet" href="/static/style.min.css?v=20261021a">
-</head>
-<body class="bg-[#fafaf8] text-stone-800 antialiased">
-  <main class="max-w-3xl mx-auto my-8 sm:my-14 px-4 sm:px-6">
-    <article class="bakery-card bg-white p-6 sm:p-10 border border-stone-200/90 shadow-sm rounded-2xl">
-      <a href="/" class="text-sm text-stone-600 hover:text-stone-900 underline font-semibold">Back to LoafedAI</a>
-      <h1 class="text-3xl sm:text-4xl font-black text-stone-900 mt-5 mb-2">Terms of Service</h1>
-      <p class="text-sm text-stone-600 mb-8">Effective October 8, 2026 · Operated by RederSoft · <a class="underline text-orange-800" href="mailto:privacy@redersoft.com">privacy@redersoft.com</a></p>
 
-      <div class="space-y-7 text-sm leading-7 text-stone-700">
-        <section>
-          <h2 class="text-lg font-bold text-stone-900 mb-2">1. Who may use the AI service</h2>
-          <p>Loafed’s Gemini-powered evaluation is intended for people who are at least 18 years old. Do not use AI scoring if you are under 18. Google’s terms also prohibit API clients directed to, or likely to be accessed by, people under 18. Loafed does not verify a user’s age.</p>
-        </section>
-        <section class="rounded-xl border border-amber-300 bg-amber-50 p-4">
-          <h2 class="text-lg font-bold text-stone-900 mb-2">2. Important Gemini API limitation</h2>
-          <p>Google’s <a class="underline text-orange-800" href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">Gemini API Additional Terms</a>, effective March 23, 2026, state that Gemini API and AI Studio are for developers building with Google AI models for professional or business purposes, not consumer use. Loafed is presented as a recreational consumer service. Stating an age restriction does not resolve the separate consumer-use restriction or guarantee compliance with the audience restriction above. The operator has not represented that Google has approved this consumer use; the integration must be confirmed with Google or changed before it can be described as compliant. These terms do not grant or imply Google’s approval.</p>
-        </section>
-        <section>
-          <h2 class="text-lg font-bold text-stone-900 mb-2">3. AI processing and your photos</h2>
-          <p>Grading sends the submitted images and related prompt to Google Gemini through Loafed’s backend or a key you provide. Google’s data handling depends on whether the applicable API project is using unpaid or paid services. Under Google’s current terms, content submitted through unpaid services may be used to improve and develop Google products and may be reviewed by people. For paid services, prompts and responses are not used to improve Google products but may be logged for a limited period for safety, security, and legal purposes. Loafed may not know the billing status of a user-provided key. Do not upload sensitive, confidential, or personal information.</p>
-        </section>
-        <section>
-          <h2 class="text-lg font-bold text-stone-900 mb-2">4. Entertainment only; no veterinary advice</h2>
-          <p>Scores, posture descriptions, classifications, and recommendations are experimental novelty content for entertainment. They are not veterinary, medical, diagnostic, or professional advice. Consult a licensed veterinarian about your cat’s health or changes in its behavior or posture.</p>
-        </section>
-        <section>
-          <h2 class="text-lg font-bold text-stone-900 mb-2">5. Public submissions and acceptable use</h2>
-          <p>Publishing to the leaderboard is optional. If you publish, your selected baker name, cat name, scorecard, and photos are displayed publicly. Submit only content you have the right and permission to use. Do not submit unlawful, abusive, infringing, deceptive, or non-cat content, or attempt to bypass security, moderation, or rate limits. Server-funded grading has shared hourly-per-network and UTC-daily limits. User-provided Gemini API keys are subject to Google’s own quotas and billing; Loafed does not guarantee a provider-side spending cap. You are responsible for reviewing a submission before making it public.</p>
-        </section>
-        <section>
-          <h2 class="text-lg font-bold text-stone-900 mb-2">6. Availability, removal, and warranty</h2>
-          <p>The service is provided “as is” and “as available.” Features, scores, and availability may change, and AI output can be inaccurate. You can request removal of your published entries or account through the app; cloud or provider processing may prevent immediate or complete removal of copies outside Loafed’s control. Nothing in these terms limits rights that cannot legally be waived.</p>
-        </section>
-        <section>
-          <h2 class="text-lg font-bold text-stone-900 mb-2">7. Updates and contact</h2>
-          <p>We may update these terms as the service or provider requirements change. The effective date above identifies the current published version. Questions can be sent to <a class="underline text-orange-800" href="mailto:privacy@redersoft.com">privacy@redersoft.com</a>. See the <a class="underline text-orange-800" href="/privacy.html">Privacy Policy</a> for information about data handling.</p>
-        </section>
+  <!-- Icons & Web Manifest -->
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/icon-192.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://loafed.redersoft.com/terms.html">
+  <meta property="og:title" content="Terms of Service — LoafedAI">
+  <meta property="og:description" content="Loafed AI terms of service, age restriction, AI-provider disclosures, and novelty entertainment policy.">
+  <meta property="og:image" content="https://loafed.redersoft.com/static/logo.png">
+  <meta property="og:site_name" content="LoafedAI">
+
+  <!-- Google Fonts Preconnect & Optimized Async Loading -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" media="print" data-async-fonts>
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"></noscript>
+
+  <!-- Core Stylesheets -->
+  <link rel="stylesheet" href="/static/tailwind.min.css">
+  <link rel="stylesheet" href="/static/style.min.css?v=20261021b">
+
+  <!-- Structured Data -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "Terms of Service — LoafedAI",
+    "url": "https://loafed.redersoft.com/terms.html",
+    "description": "Loafed AI terms of service, age restriction, AI-provider disclosures, service limitations, and novelty entertainment policy.",
+    "publisher": {
+      "@type": "Organization",
+      "name": "RederSoft",
+      "url": "https://redersoft.com"
+    }
+  }
+  </script>
+
+  <!-- Self-Hosted Lucide Icons & App Bootstrap -->
+  <script src="/static/lucide.min.js" defer></script>
+  <script src="/static/site-bootstrap.js?v=20261021b" defer></script>
+</head>
+<body id="top" class="bg-[#fafaf8] text-stone-800 antialiased selection:bg-orange-200 selection:text-orange-900 pb-16">
+
+  <!-- Top Navigation Header -->
+  <header class="border-b border-stone-200/90 bg-[#fafaf8]/95 backdrop-blur-md sticky top-0 z-40 shadow-xs shadow-orange-500/5">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <a href="/" class="flex items-center gap-2.5 sm:gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 rounded-xl">
+          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-orange-100/80 border border-orange-300 flex items-center justify-center text-orange-700 shadow-xs p-1 shrink-0 group-hover:scale-105 transition-transform">
+            <picture>
+              <source srcset="/static/logo.webp" type="image/webp">
+              <img src="/static/logo.png" alt="Loafed AI Logo" width="32" height="32" class="w-7 h-7 sm:w-8 sm:h-8 object-contain">
+            </picture>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-baseline gap-1.5">
+              <span class="font-black text-lg sm:text-xl tracking-tight text-stone-900 truncate">LoafedAI</span>
+              <span class="text-[10px] sm:text-xs text-stone-600 font-medium hidden xs:inline sm:inline">by <span class="text-stone-800 font-bold group-hover:text-orange-800 transition-colors">RederSoft</span></span>
+            </div>
+            <p class="text-[11px] text-stone-600 font-medium hidden sm:block truncate">Official Cat Loaf Inspection Bureau</p>
+          </div>
+        </a>
       </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <a href="/#inspectorBay" class="min-h-[40px] px-3 sm:px-3.5 py-1.5 rounded-xl border border-orange-200/90 bg-orange-50/70 hover:bg-orange-100 text-stone-800 hover:text-orange-950 text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-all active:scale-95 btn-tactile" aria-label="Return to Loaf Inspection Bay">
+          <i data-lucide="scan" class="w-3.5 h-3.5 text-orange-700 shrink-0"></i>
+          <span class="hidden xs:inline sm:inline">Audit Loaf</span>
+        </a>
+        <a href="/leaderboard" class="min-h-[40px] px-3 sm:px-3.5 py-1.5 rounded-xl border border-amber-300/90 bg-amber-50/80 hover:bg-amber-100 text-stone-900 hover:text-amber-950 text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-all active:scale-95 btn-tactile" aria-label="View Leaderboard">
+          <i data-lucide="trophy" class="w-3.5 h-3.5 text-amber-700 shrink-0"></i>
+          <span class="hidden xs:inline sm:inline">Leaderboard</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Legal Container -->
+  <main class="max-w-4xl mx-auto my-6 sm:my-10 px-4 sm:px-6">
+
+    <!-- Document Switcher Tabs -->
+    <nav aria-label="Legal document switcher" class="inline-flex p-1 rounded-2xl bg-stone-200/70 border border-stone-300/80 mb-6 sm:mb-8 shadow-2xs">
+      <a href="/privacy.html" class="px-3.5 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-stone-700 hover:text-stone-900 hover:bg-white/60 transition-all flex items-center gap-1.5">
+        <i data-lucide="shield" class="w-4 h-4 text-stone-500"></i>
+        <span>Privacy Policy</span>
+      </a>
+      <span class="px-3.5 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-orange-950 shadow-xs border border-orange-200/80 flex items-center gap-1.5" aria-current="page">
+        <i data-lucide="file-text" class="w-4 h-4 text-orange-700"></i>
+        <span>Terms of Service</span>
+      </span>
+    </nav>
+
+    <article class="bakery-card bg-white p-6 sm:p-10 border border-stone-200/90 shadow-sm rounded-3xl">
+      <!-- Eyebrow & Main Title -->
+      <div class="mb-6">
+        <p class="text-xs font-bold uppercase tracking-wider text-orange-800">Terms of Use &middot; Official Inspection Protocol</p>
+        <h1 class="text-3xl sm:text-5xl font-black text-stone-900 font-serif tracking-tight mt-2 mb-3">Terms of Service</h1>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-600 font-medium pb-5 border-b border-stone-200/80">
+          <span>Effective October 21, 2026</span>
+          <span class="text-stone-400">&bull;</span>
+          <span>Operated by RederSoft</span>
+          <span class="text-stone-400">&bull;</span>
+          <span>~4 min read</span>
+          <span class="text-stone-400">&bull;</span>
+          <a class="underline text-orange-800 hover:text-orange-950 font-bold transition-colors" href="mailto:privacy@redersoft.com">privacy@redersoft.com</a>
+        </div>
+      </div>
+
+      <!-- Introduction Paragraph -->
+      <p class="text-base sm:text-lg leading-relaxed text-stone-700 mb-6">
+        Loafed lets you evaluate feline loaf posture, assess paw concealment and bilateral boule symmetry, and optionally publish scorecards to our community leaderboard. These terms represent the ground rules for using the service: what you can expect from us, what we ask of you, age restrictions, and AI provider disclosures. They are written in plain English to be clear, transparent, and easy to navigate.
+      </p>
+
+      <!-- The Short Version (Executive Summary Card) -->
+      <aside aria-label="Terms of service summary" class="rounded-2xl border border-amber-300 bg-amber-50/70 p-5 sm:p-6 mb-8 shadow-2xs">
+        <div class="flex items-center gap-2 mb-3">
+          <i data-lucide="sparkles" class="w-4 h-4 text-amber-700 shrink-0"></i>
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-amber-900">The short version &middot; Key Takeaways</h2>
+        </div>
+        <ul class="space-y-2.5 text-xs sm:text-sm leading-relaxed text-stone-800">
+          <li class="flex items-start gap-2.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-600 mt-2 shrink-0"></span>
+            <span><strong class="font-bold text-stone-900">Entertainment only:</strong> Loaf scores and posture estimates are experimental novelty content. They are never veterinary, diagnostic, or medical advice.</span>
+          </li>
+          <li class="flex items-start gap-2.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-600 mt-2 shrink-0"></span>
+            <span><strong class="font-bold text-stone-900">18+ age restriction:</strong> AI grading is intended strictly for adults 18 and older under Google's provider terms. Do not use AI scoring if under 18.</span>
+          </li>
+          <li class="flex items-start gap-2.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-600 mt-2 shrink-0"></span>
+            <span><strong class="font-bold text-stone-900">Gemini API limitation:</strong> Google's terms specify Gemini API is for professional/business use, while Loafed is an early recreational service.</span>
+          </li>
+          <li class="flex items-start gap-2.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-600 mt-2 shrink-0"></span>
+            <span><strong class="font-bold text-stone-900">You own your photos:</strong> Submitting photos only grants Loafed the temporary permission needed to inspect and score your cat.</span>
+          </li>
+          <li class="flex items-start gap-2.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-600 mt-2 shrink-0"></span>
+            <span><strong class="font-bold text-stone-900">Optional public sharing:</strong> Leaderboard submission is 100% voluntary. You can request deletion of published entries or your account anytime.</span>
+          </li>
+          <li class="flex items-start gap-2.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-600 mt-2 shrink-0"></span>
+            <span><strong class="font-bold text-stone-900">Non-waivable rights:</strong> Nothing here limits statutory rights that cannot legally be excluded under applicable consumer protection laws.</span>
+          </li>
+        </ul>
+      </aside>
+
+      <!-- Jump to a section (Table of Contents) -->
+      <nav aria-label="Terms of service sections" class="rounded-2xl border border-orange-200/90 bg-orange-50/60 p-5 sm:p-6 mb-10 shadow-2xs">
+        <div class="flex items-center gap-2 mb-3">
+          <i data-lucide="list" class="w-4 h-4 text-orange-700 shrink-0"></i>
+          <p class="text-xs font-extrabold uppercase tracking-wider text-orange-900">Jump to a section</p>
+        </div>
+        <ol class="grid gap-x-6 gap-y-2.5 text-xs sm:text-sm font-semibold text-stone-800 sm:grid-cols-2">
+          <li>
+            <a href="#who-may-use" class="inline-flex items-center gap-2 rounded-lg py-1 hover:text-orange-900 hover:underline transition-colors">
+              <span class="text-orange-700 font-mono font-bold">01</span>
+              <span>Who may use the AI service</span>
+            </a>
+          </li>
+          <li>
+            <a href="#gemini-limitation" class="inline-flex items-center gap-2 rounded-lg py-1 hover:text-orange-900 hover:underline transition-colors">
+              <span class="text-orange-700 font-mono font-bold">02</span>
+              <span>Important Gemini API limitation</span>
+            </a>
+          </li>
+          <li>
+            <a href="#ai-processing" class="inline-flex items-center gap-2 rounded-lg py-1 hover:text-orange-900 hover:underline transition-colors">
+              <span class="text-orange-700 font-mono font-bold">03</span>
+              <span>AI processing and your photos</span>
+            </a>
+          </li>
+          <li>
+            <a href="#veterinary-advice" class="inline-flex items-center gap-2 rounded-lg py-1 hover:text-orange-900 hover:underline transition-colors">
+              <span class="text-orange-700 font-mono font-bold">04</span>
+              <span>Entertainment only; no veterinary advice</span>
+            </a>
+          </li>
+          <li>
+            <a href="#acceptable-use" class="inline-flex items-center gap-2 rounded-lg py-1 hover:text-orange-900 hover:underline transition-colors">
+              <span class="text-orange-700 font-mono font-bold">05</span>
+              <span>Public submissions and acceptable use</span>
+            </a>
+          </li>
+          <li>
+            <a href="#availability-removal" class="inline-flex items-center gap-2 rounded-lg py-1 hover:text-orange-900 hover:underline transition-colors">
+              <span class="text-orange-700 font-mono font-bold">06</span>
+              <span>Availability, removal, and warranty</span>
+            </a>
+          </li>
+          <li>
+            <a href="#updates-contact" class="inline-flex items-center gap-2 rounded-lg py-1 hover:text-orange-900 hover:underline transition-colors">
+              <span class="text-orange-700 font-mono font-bold">07</span>
+              <span>Updates and contact</span>
+            </a>
+          </li>
+        </ol>
+      </nav>
+
+      <!-- Terms Body Sections -->
+      <div class="space-y-8 text-sm sm:text-base leading-relaxed text-stone-700">
+
+        <!-- Section 1 -->
+        <section id="who-may-use" class="scroll-mt-24 pt-6 border-t border-stone-200/80">
+          <div class="flex items-center justify-between gap-4 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-mono font-bold text-orange-700 bg-orange-100/80 border border-orange-200 px-2 py-0.5 rounded-md">01</span>
+              <h2 class="text-lg sm:text-xl font-bold text-stone-900">Who may use the AI service</h2>
+            </div>
+            <a href="#top" class="text-xs font-semibold text-stone-600 hover:text-stone-950 inline-flex items-center gap-1 transition-colors">
+              <span>Top</span>
+              <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+            </a>
+          </div>
+          <p class="text-stone-700">
+            Loafed’s Gemini-powered evaluation is intended for people who are at least 18 years old. Do not use AI scoring if you are under 18. Google’s terms also prohibit API clients directed to, or likely to be accessed by, people under 18. Loafed does not verify a user’s age.
+          </p>
+        </section>
+
+        <!-- Section 2: Prominent Callout Card (Matching User Screenshot) -->
+        <section id="gemini-limitation" class="scroll-mt-24">
+          <div class="rounded-2xl border-2 border-amber-300 bg-amber-50/80 p-5 sm:p-7 shadow-xs">
+            <div class="flex items-center justify-between gap-4 mb-3">
+              <div class="flex items-center gap-2.5">
+                <div class="w-7 h-7 rounded-lg bg-amber-200/80 border border-amber-400 flex items-center justify-center text-amber-900 shrink-0">
+                  <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-800"></i>
+                </div>
+                <h2 class="text-lg sm:text-xl font-bold text-stone-900">2. Important Gemini API limitation</h2>
+              </div>
+              <a href="#top" class="text-xs font-semibold text-amber-900 hover:text-stone-950 inline-flex items-center gap-1 transition-colors">
+                <span>Top</span>
+                <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+              </a>
+            </div>
+            <p class="text-stone-800 leading-relaxed text-sm sm:text-base">
+              Google’s <a class="underline text-orange-800 hover:text-orange-950 font-bold transition-colors" href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">Gemini API Additional Terms</a>, effective March 23, 2026, state that Gemini API and AI Studio are for developers building with Google AI models for professional or business purposes, not consumer use. Loafed is presented as a recreational consumer service. Stating an age restriction does not resolve the separate consumer-use restriction or guarantee compliance with the audience restriction above. The operator has not represented that Google has approved this consumer use; the integration must be confirmed with Google or changed before it can be described as compliant. These terms do not grant or imply Google’s approval.
+            </p>
+          </div>
+        </section>
+
+        <!-- Section 3 -->
+        <section id="ai-processing" class="scroll-mt-24 pt-6 border-t border-stone-200/80">
+          <div class="flex items-center justify-between gap-4 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-mono font-bold text-orange-700 bg-orange-100/80 border border-orange-200 px-2 py-0.5 rounded-md">03</span>
+              <h2 class="text-lg sm:text-xl font-bold text-stone-900">3. AI processing and your photos</h2>
+            </div>
+            <a href="#top" class="text-xs font-semibold text-stone-600 hover:text-stone-950 inline-flex items-center gap-1 transition-colors">
+              <span>Top</span>
+              <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+            </a>
+          </div>
+          <p class="text-stone-700">
+            Grading sends the submitted images and related prompt to Google Gemini through Loafed’s backend or a key you provide. Google’s data handling depends on whether the applicable API project is using unpaid or paid services. Under Google’s current terms, content submitted through unpaid services may be used to improve and develop Google products and may be reviewed by people. For paid services, prompts and responses are not used to improve Google products but may be logged for a limited period for safety, security, and legal purposes. Loafed may not know the billing status of a user-provided key. Do not upload sensitive, confidential, or personal information.
+          </p>
+        </section>
+
+        <!-- Section 4: Veterinary Advisory Card -->
+        <section id="veterinary-advice" class="scroll-mt-24">
+          <div class="rounded-2xl border border-stone-200 bg-stone-50/90 p-5 sm:p-6 shadow-2xs">
+            <div class="flex items-center justify-between gap-4 mb-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-7 h-7 rounded-lg bg-orange-100 border border-orange-300 flex items-center justify-center text-orange-700 shrink-0">
+                  <i data-lucide="stethoscope" class="w-4 h-4 text-orange-700"></i>
+                </div>
+                <h2 class="text-lg sm:text-xl font-bold text-stone-900">4. Entertainment only; no veterinary advice</h2>
+              </div>
+              <a href="#top" class="text-xs font-semibold text-stone-600 hover:text-stone-950 inline-flex items-center gap-1 transition-colors">
+                <span>Top</span>
+                <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+              </a>
+            </div>
+            <p class="text-stone-700 leading-relaxed text-sm sm:text-base">
+              Scores, posture descriptions, classifications, and recommendations are experimental novelty content for entertainment. They are not veterinary, medical, diagnostic, or professional advice. Consult a licensed veterinarian about your cat’s health or changes in its behavior or posture.
+            </p>
+          </div>
+        </section>
+
+        <!-- Section 5 -->
+        <section id="acceptable-use" class="scroll-mt-24 pt-6 border-t border-stone-200/80">
+          <div class="flex items-center justify-between gap-4 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-mono font-bold text-orange-700 bg-orange-100/80 border border-orange-200 px-2 py-0.5 rounded-md">05</span>
+              <h2 class="text-lg sm:text-xl font-bold text-stone-900">5. Public submissions and acceptable use</h2>
+            </div>
+            <a href="#top" class="text-xs font-semibold text-stone-600 hover:text-stone-950 inline-flex items-center gap-1 transition-colors">
+              <span>Top</span>
+              <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+            </a>
+          </div>
+          <p class="text-stone-700">
+            Publishing to the leaderboard is optional. If you publish, your selected baker name, cat name, scorecard, and photos are displayed publicly. Submit only content you have the right and permission to use. Do not submit unlawful, abusive, infringing, deceptive, or non-cat content, or attempt to bypass security, moderation, or rate limits. Server-funded grading has shared hourly-per-network and UTC-daily limits. User-provided Gemini API keys are subject to Google’s own quotas and billing; Loafed does not guarantee a provider-side spending cap. You are responsible for reviewing a submission before making it public.
+          </p>
+        </section>
+
+        <!-- Section 6 -->
+        <section id="availability-removal" class="scroll-mt-24 pt-6 border-t border-stone-200/80">
+          <div class="flex items-center justify-between gap-4 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-mono font-bold text-orange-700 bg-orange-100/80 border border-orange-200 px-2 py-0.5 rounded-md">06</span>
+              <h2 class="text-lg sm:text-xl font-bold text-stone-900">6. Availability, removal, and warranty</h2>
+            </div>
+            <a href="#top" class="text-xs font-semibold text-stone-600 hover:text-stone-950 inline-flex items-center gap-1 transition-colors">
+              <span>Top</span>
+              <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+            </a>
+          </div>
+          <p class="text-stone-700">
+            The service is provided “as is” and “as available.” Features, scores, and availability may change, and AI output can be inaccurate. You can request removal of your published entries or account through the app; cloud or provider processing may prevent immediate or complete removal of copies outside Loafed’s control. Nothing in these terms limits rights that cannot legally be waived.
+          </p>
+        </section>
+
+        <!-- Section 7 -->
+        <section id="updates-contact" class="scroll-mt-24 pt-6 border-t border-stone-200/80">
+          <div class="flex items-center justify-between gap-4 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-mono font-bold text-orange-700 bg-orange-100/80 border border-orange-200 px-2 py-0.5 rounded-md">07</span>
+              <h2 class="text-lg sm:text-xl font-bold text-stone-900">7. Updates and contact</h2>
+            </div>
+            <a href="#top" class="text-xs font-semibold text-stone-600 hover:text-stone-950 inline-flex items-center gap-1 transition-colors">
+              <span>Top</span>
+              <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+            </a>
+          </div>
+          <p class="text-stone-700">
+            We may update these terms as the service or provider requirements change. The effective date above identifies the current published version. Questions can be sent to <a class="underline text-orange-800 hover:text-orange-950 font-bold transition-colors" href="mailto:privacy@redersoft.com">privacy@redersoft.com</a>. See the <a class="underline text-orange-800 hover:text-orange-950 font-bold transition-colors" href="/privacy.html">Privacy Policy</a> for information about data handling.
+          </p>
+        </section>
+
+      </div>
+
+      <!-- Convenient Links & Resources Section -->
+      <section class="mt-12 pt-8 border-t border-stone-200/90" aria-label="Convenient resources">
+        <h2 class="text-sm font-extrabold uppercase tracking-wider text-stone-900 mb-4 flex items-center gap-2">
+          <i data-lucide="compass" class="w-4 h-4 text-orange-700"></i>
+          <span>Helpful Links &amp; Navigation</span>
+        </h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <a href="/privacy.html" class="p-4 rounded-2xl border border-stone-200 bg-stone-50/60 hover:bg-orange-50/80 hover:border-orange-300 transition-all group flex flex-col justify-between shadow-2xs">
+            <div>
+              <div class="flex items-center gap-2 mb-1.5">
+                <i data-lucide="shield" class="w-4 h-4 text-orange-700 group-hover:scale-110 transition-transform"></i>
+                <h3 class="text-sm font-bold text-stone-900 group-hover:text-orange-950">Privacy Policy</h3>
+              </div>
+              <p class="text-xs text-stone-600 leading-relaxed">
+                Read our complete disclosures on photo processing, local browser storage, and deletion controls.
+              </p>
+            </div>
+            <span class="mt-3 text-xs font-bold text-orange-800 group-hover:text-orange-950 inline-flex items-center gap-1">
+              Read Policy &rarr;
+            </span>
+          </a>
+
+          <a href="/leaderboard" class="p-4 rounded-2xl border border-stone-200 bg-stone-50/60 hover:bg-amber-50/80 hover:border-amber-300 transition-all group flex flex-col justify-between shadow-2xs">
+            <div>
+              <div class="flex items-center gap-2 mb-1.5">
+                <i data-lucide="trophy" class="w-4 h-4 text-amber-700 group-hover:scale-110 transition-transform"></i>
+                <h3 class="text-sm font-bold text-stone-900 group-hover:text-amber-950">Official Leaderboard</h3>
+              </div>
+              <p class="text-xs text-stone-600 leading-relaxed">
+                Explore the highest-scoring cat loaves certified across the community in All-Time, Monthly, and Weekly audits.
+              </p>
+            </div>
+            <span class="mt-3 text-xs font-bold text-amber-800 group-hover:text-amber-950 inline-flex items-center gap-1">
+              View Leaderboard &rarr;
+            </span>
+          </a>
+
+          <a href="/#inspectorBay" class="p-4 rounded-2xl border border-stone-200 bg-stone-50/60 hover:bg-orange-50/80 hover:border-orange-300 transition-all group flex flex-col justify-between shadow-2xs">
+            <div>
+              <div class="flex items-center gap-2 mb-1.5">
+                <i data-lucide="scan" class="w-4 h-4 text-orange-700 group-hover:scale-110 transition-transform"></i>
+                <h3 class="text-sm font-bold text-stone-900 group-hover:text-orange-950">Loaf Inspection Bay</h3>
+              </div>
+              <p class="text-xs text-stone-600 leading-relaxed">
+                Submit front, side, and top photos to run a real-time computer vision posture analysis of your loaf.
+              </p>
+            </div>
+            <span class="mt-3 text-xs font-bold text-orange-800 group-hover:text-orange-950 inline-flex items-center gap-1">
+              Grade Your Cat &rarr;
+            </span>
+          </a>
+
+          <a href="mailto:privacy@redersoft.com" class="p-4 rounded-2xl border border-stone-200 bg-stone-50/60 hover:bg-orange-50/80 hover:border-orange-300 transition-all group flex flex-col justify-between shadow-2xs">
+            <div>
+              <div class="flex items-center gap-2 mb-1.5">
+                <i data-lucide="mail" class="w-4 h-4 text-orange-700 group-hover:scale-110 transition-transform"></i>
+                <h3 class="text-sm font-bold text-stone-900 group-hover:text-orange-950">Legal &amp; Support Contact</h3>
+              </div>
+              <p class="text-xs text-stone-600 leading-relaxed">
+                Reach the RederSoft data protection team with questions about terms, account deletion, or API compliance.
+              </p>
+            </div>
+            <span class="mt-3 text-xs font-bold text-orange-800 group-hover:text-orange-950 inline-flex items-center gap-1">
+              Email privacy@redersoft.com &rarr;
+            </span>
+          </a>
+        </div>
+      </section>
+
     </article>
   </main>
+
+  <!-- Site Footer with Terms & Policies -->
+  <footer class="mt-16 border-t border-stone-200/80 bg-[#fafaf8]/95 py-8 text-stone-600 text-xs">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
+        <picture>
+          <source srcset="/static/logo.webp" type="image/webp">
+          <img src="/static/logo.png" alt="Loafed AI Logo" width="20" height="20" class="w-5 h-5 object-contain">
+        </picture>
+        <span class="font-black text-stone-900">LoafedAI</span> <span>&bull;</span>
+        <span>A free, open feline posture appreciation project by <a href="https://redersoft.com" target="_blank" rel="noopener noreferrer" class="font-bold text-orange-700 hover:text-orange-900 hover:underline inline-flex items-center gap-1">RederSoft <i data-lucide="external-link" class="w-3 h-3 text-orange-600"></i></a></span>
+      </div>
+
+      <div class="flex items-center gap-4 text-xs font-semibold">
+        <a href="/privacy.html" class="hover:text-orange-900 underline underline-offset-2 transition-colors">Privacy Policy</a>
+        <a href="/terms.html" class="text-orange-900 font-bold underline underline-offset-2">Terms of Service</a>
+      </div>
+    </div>
+
+    <!-- Persistent Veterinary Medical Disclaimer -->
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 pt-4 mt-4 border-t border-orange-200/50 flex flex-col sm:flex-row items-center justify-between text-xs text-stone-600 gap-2 text-center sm:text-left">
+      <p class="leading-relaxed">
+        <strong class="font-bold text-stone-900">Disclaimer:</strong> Loafed AI is a novelty entertainment experiment and does not constitute veterinary medical, musculoskeletal, or orthopedic advice. Use the AI service only as permitted by its provider terms.
+      </p>
+      <span class="shrink-0 text-stone-600 font-medium">AI-assisted animal posture estimates &bull; Not veterinary advice</span>
+    </div>
+  </footer>
+
 </body>
 </html>

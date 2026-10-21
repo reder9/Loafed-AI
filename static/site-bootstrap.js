@@ -14,4 +14,15 @@
     fontStylesheet.addEventListener('load', activateFonts, { once: true });
     if (fontStylesheet.sheet) activateFonts();
   });
+
+  const renderIcons = () => {
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons();
+    }
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', renderIcons, { once: true });
+  } else {
+    renderIcons();
+  }
 })();

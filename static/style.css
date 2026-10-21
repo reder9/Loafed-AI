@@ -389,6 +389,14 @@ body {
   scroll-margin-top: 6rem;
 }
 
+.scroll-mt-24 {
+  scroll-margin-top: 6rem;
+}
+
+.scroll-mt-28 {
+  scroll-margin-top: 7rem;
+}
+
 #loafAnglesButtons,
 #loafDetailsAnglesButtons {
   display: grid;
