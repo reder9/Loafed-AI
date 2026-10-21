@@ -2515,3 +2515,54 @@ textarea::placeholder,
   color: #78716c !important;
 }
 
+/* ==========================================================================
+   Call-to-Action Banner (Leaderboard & Loaf Audit Pages)
+   ========================================================================== */
+.cta-callout-banner {
+  background: linear-gradient(135deg, #9a3412 0%, #c2410c 50%, #ea580c 100%) !important;
+  color: #ffffff !important;
+  border: 1.5px solid rgba(251, 146, 60, 0.45) !important;
+  box-shadow: 0 10px 25px -5px rgba(194, 65, 12, 0.35), 0 8px 10px -6px rgba(194, 65, 12, 0.25) !important;
+}
+
+.cta-callout-banner h3 {
+  color: #ffffff !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25) !important;
+}
+
+.cta-callout-banner p {
+  color: #ffedd5 !important;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.15) !important;
+}
+
+.cta-callout-banner .cta-banner-btn {
+  background-color: #ffffff !important;
+  color: #9a3412 !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15) !important;
+  border: 1px solid rgba(255, 255, 255, 0.8) !important;
+}
+
+.cta-callout-banner .cta-banner-btn:hover {
+  background-color: #fff7ed !important;
+  color: #7c2d12 !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2) !important;
+}
+
+/* Utility fallbacks for arbitrary background colors */
+.bg-\[\#c2410c\] {
+  background-color: #c2410c !important;
+}
+
+.bg-\[\#fffbf5\] {
+  background-color: #fffbf5 !important;
+}
+
+.bg-\[\#fafaf8\]\/95 {
+  background-color: rgba(250, 250, 248, 0.95) !important;
+}
+
+.bg-\[\#fafaf8\] {
+  background-color: #fafaf8 !important;
+}
+
+
