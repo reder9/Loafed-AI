@@ -147,3 +147,127 @@ class TestApiGrading:
             res = client.post("/api/grade", files=files)
             assert res.status_code == 200
             assert res.json()["result"]["cat_name"] == "Secondary Key Cat"
+
+    def test_normalization_reconciles_arithmetic_clamps_and_strips_emojis(self, client, sample_image_bytes):
+        """Verifies server-side normalization fixes LLM score drift, grade mismatch, bonus cap, and emojis."""
+        mock_response = MagicMock()
+        mock_response.text = json.dumps({
+            "is_cat": True,
+            "rejection_reason": None,
+            "cat_name": "Biscuit",
+            "overall_score": 99.99,  # Wrong sum on purpose
+            "grade_letter": "A+",    # Wrong letter for true sum
+            "loaf_rank": "Golden Brioche 🍞",
+            "bread_classification": "Sourdough 🥖",
+            "summary_critique": "Lovely tuck! 🐱",
+            "paw_tuck": {"score": 30.0, "status": "Hidden 🐾", "critique": "Clean", "observations": ["Nice 😺"]},
+            "tail_tuck": {"score": 20.5, "status": "Wrapped", "critique": "Good", "observations": []},
+            "elbow_compactness": {"score": -5.0, "status": "Flared", "critique": "Wide", "observations": []},
+            "crust_symmetry": {"score": 21.25, "status": "Even", "critique": "Smooth", "observations": []},
+            "drag_coefficient": 1.85,  # Out of bounds
+            "oar_detected": False,
+            "face_loaf": False,
+            "multi_angle_bonus": 5.0,  # Should be clamped to 0.0 for 1 photo
+            "badges": ["Stealth Peet 🐾"],
+            "fun_tips_for_cat": ["Tuck elbows tighter 🍞"],
+            "angle_notes": {"front": "Great face 🐱"},
+            "best_thumbnail_index": 0,
+            "angle_classifications": ["front"]
+        })
+
+        mock_client = MagicMock()
+        mock_client.models.generate_content.return_value = mock_response
+
+        with patch("app.genai.Client", return_value=mock_client), \
+             patch("app.check_free_tier_limits", return_value=(True, "")):
+            files = [("images", ("biscuit.jpg", io.BytesIO(sample_image_bytes), "image/jpeg"))]
+            res = client.post("/api/grade", data={"cat_name": "Biscuit"}, files=files)
+            assert res.status_code == 200
+            result = res.json()["result"]
+            # Subscores clamped: 25.0 + 20.5 + 0.0 + 21.25 = 66.75; 1 photo bonus = 0.0
+            assert result["paw_tuck"]["score"] == 25.0
+            assert result["elbow_compactness"]["score"] == 0.0
+            assert result["multi_angle_bonus"] == 0.0
+            assert result["overall_score"] == 66.75
+            assert result["grade_letter"] == "C"
+            assert result["drag_coefficient"] == 0.99
+            assert "🍞" not in result["loaf_rank"]
+            assert "🐾" not in result["badges"][0]
+
+    def test_duplicate_uploaded_images_are_deduplicated(self, client, sample_image_bytes):
+        """Uploading identical bytes twice should count as 1 unique angle and cap bonus at 0."""
+        mock_response = MagicMock()
+        mock_response.text = json.dumps({
+            "is_cat": True,
+            "cat_name": "CloneCat",
+            "overall_score": 82.0,
+            "grade_letter": "B",
+            "loaf_rank": "Artisan Loaf",
+            "bread_classification": "Brioche",
+            "summary_critique": "Solid.",
+            "paw_tuck": {"score": 20.0, "status": "OK", "critique": "", "observations": []},
+            "tail_tuck": {"score": 20.0, "status": "OK", "critique": "", "observations": []},
+            "elbow_compactness": {"score": 20.0, "status": "OK", "critique": "", "observations": []},
+            "crust_symmetry": {"score": 20.0, "status": "OK", "critique": "", "observations": []},
+            "drag_coefficient": 0.2,
+            "oar_detected": False,
+            "face_loaf": False,
+            "multi_angle_bonus": 2.0,
+            "badges": [],
+            "fun_tips_for_cat": [],
+            "angle_notes": {},
+            "best_thumbnail_index": 0,
+            "angle_classifications": ["front"]
+        })
+
+        mock_client = MagicMock()
+        mock_client.models.generate_content.return_value = mock_response
+
+        with patch("app.genai.Client", return_value=mock_client), \
+             patch("app.check_free_tier_limits", return_value=(True, "")):
+            files = [
+                ("images", ("cat1.jpg", io.BytesIO(sample_image_bytes), "image/jpeg")),
+                ("images", ("cat2.jpg", io.BytesIO(sample_image_bytes), "image/jpeg")),
+            ]
+            res = client.post("/api/grade", data={"cat_name": "CloneCat"}, files=files)
+            assert res.status_code == 200
+            result = res.json()["result"]
+            assert result["multi_angle_bonus"] == 0.0
+            assert result["overall_score"] == 80.0
+
+    def test_disqualified_subject_forces_zero_scores(self):
+        normalized = app.normalize_analysis_result(
+            {
+                "is_cat": False,
+                "overall_score": 45.0,
+                "grade_letter": "D",
+                "paw_tuck": {"score": 12.0, "status": "Dog paws", "critique": "", "observations": []},
+                "multi_angle_bonus": 3.0,
+            },
+            image_count=2,
+        )
+        assert normalized["is_cat"] is False
+        assert normalized["overall_score"] == 0.0
+        assert normalized["grade_letter"] == "F"
+        assert normalized["paw_tuck"]["score"] == 0.0
+        assert normalized["multi_angle_bonus"] == 0.0
+        assert normalized["rejection_reason"]
+
+    def test_resolve_target_model_enforces_server_allowlist(self):
+        assert app.resolve_target_model("gemini-ultra-expensive", is_server_key=True) == app.DEFAULT_GEMINI_MODEL
+        assert app.resolve_target_model("gemini-3.5-flash-lite", is_server_key=True) == "gemini-3.5-flash-lite"
+        assert app.resolve_target_model("gemini-custom-preview", is_server_key=False) == "gemini-custom-preview"
+        assert app.resolve_target_model("bad model; drop table", is_server_key=False) == app.DEFAULT_GEMINI_MODEL
+
+    def test_upstream_failure_refunds_quota_and_hides_raw_error(self, client, sample_image_bytes):
+        mock_client = MagicMock()
+        mock_client.models.generate_content.side_effect = RuntimeError("internal_secret_stack_trace_xyz")
+
+        with patch("app.genai.Client", return_value=mock_client), \
+             patch("app.check_free_tier_limits", return_value=(True, "")), \
+             patch("app.release_free_tier_limit") as mock_release:
+            files = [("images", ("cat.jpg", io.BytesIO(sample_image_bytes), "image/jpeg"))]
+            res = client.post("/api/grade", files=files)
+            assert res.status_code == 500
+            assert "internal_secret_stack_trace_xyz" not in res.text
+            mock_release.assert_called_once()

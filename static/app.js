@@ -679,25 +679,53 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let filesToInspect = imageFiles;
 
-    // Detect and reject any benchmark reference images attempted by the user
+    // Detect unsupported HEIC/HEIF camera files early with a helpful message
+    if (!isBenchmarkInternal) {
+      const supportedFiles = [];
+      let hadHeic = false;
+      for (const f of filesToInspect) {
+        const lowerName = (f.name || '').toLowerCase();
+        const lowerType = (f.type || '').toLowerCase();
+        if (lowerType.includes('heic') || lowerType.includes('heif') || lowerName.endsWith('.heic') || lowerName.endsWith('.heif')) {
+          hadHeic = true;
+        } else {
+          supportedFiles.push(f);
+        }
+      }
+      if (hadHeic) {
+        showToast({
+          type: 'warning',
+          title: 'Unsupported Photo Format (HEIC)',
+          message: 'Apple HEIC/HEIF photos are not directly supported yet. Please upload JPEG, PNG, or WebP photos (or use "Most Compatible" camera format).'
+        });
+        if (supportedFiles.length === 0) {
+          updateSubmitButton();
+          return;
+        }
+      }
+      filesToInspect = supportedFiles;
+    }
+
+    // Detect and reject any benchmark reference images or duplicate uploads attempted by the user
     if (!isBenchmarkInternal) {
       const passedFiles = [];
       let hadSampleViolation = false;
+      let hadDuplicate = false;
+      const existingHashes = new Set(state.photos.map(p => p.hash).filter(Boolean));
+      const batchHashes = new Set();
 
-      for (const f of imageFiles) {
+      for (const f of filesToInspect) {
         const lowerName = (f.name || '').toLowerCase();
         const matchesName = SAMPLE_FILENAMES.some(s => lowerName.includes(s));
-        let matchesHash = false;
-        if (!matchesName) {
-          const fileHash = await calculateFileSha256(f);
-          if (fileHash && SAMPLE_HASH_HEXES.has(fileHash)) {
-            matchesHash = true;
-          }
-        }
+        const fileHash = await calculateFileSha256(f);
+        const matchesHash = Boolean(fileHash && SAMPLE_HASH_HEXES.has(fileHash));
         if (matchesName || matchesHash) {
           hadSampleViolation = true;
+        } else if (fileHash && (existingHashes.has(fileHash) || batchHashes.has(fileHash))) {
+          hadDuplicate = true;
         } else {
-          passedFiles.push(f);
+          if (fileHash) batchHashes.add(fileHash);
+          passedFiles.push({ file: f, hash: fileHash });
         }
       }
 
@@ -707,13 +735,22 @@ document.addEventListener('DOMContentLoaded', () => {
           title: 'Benchmark Cat Detected',
           message: 'Example reference cats (Flash, Chonks) cannot be uploaded. Please upload original photos of your own cat!'
         });
-        if (passedFiles.length === 0) {
-          updateSubmitButton();
-          return;
-        }
+      }
+      if (hadDuplicate) {
+        showToast({
+          type: 'info',
+          title: 'Duplicate Photo Skipped',
+          message: 'That exact photo is already staged. Try adding a different angle (front, side, or top) for the multi-angle bonus!'
+        });
+      }
+      if (passedFiles.length === 0) {
+        updateSubmitButton();
+        return;
       }
       filesToInspect = passedFiles;
       state.canSubmit = true;
+    } else {
+      filesToInspect = filesToInspect.map(f => ({ file: f, hash: null }));
     }
 
     const currentCount = state.photos.length;
@@ -737,7 +774,8 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    for (const rawFile of toProcess) {
+    for (const item of toProcess) {
+      const rawFile = item.file;
       const optimized = await optimizeImage(rawFile);
       const previewUrl = URL.createObjectURL(optimized);
       const id = 'photo_' + Math.random().toString(36).substring(2, 9);
@@ -745,6 +783,7 @@ document.addEventListener('DOMContentLoaded', () => {
       state.photos.push({
         id,
         file: optimized,
+        hash: item.hash,
         previewUrl,
         name: rawFile.name,
         angleType: detectedAngle
@@ -1706,6 +1745,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 380);
   }
 
+  let activeGradeController = null;
+  let gradeCancelledByUser = false;
+  const cancelGradingBtn = document.getElementById('cancelGradingBtn');
+  if (cancelGradingBtn) {
+    cancelGradingBtn.addEventListener('click', () => {
+      if (activeGradeController) {
+        gradeCancelledByUser = true;
+        activeGradeController.abort();
+      }
+    });
+  }
+
   // Submit & Grade
   gradeLoafBtn.addEventListener('click', async () => {
     if (isGradingActive) return;
@@ -1727,6 +1778,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     isGradingActive = true;
+    gradeCancelledByUser = false;
     state.isExamplePreset = false;
     state.activePresetKey = null;
     state.canSubmit = true;
@@ -1748,10 +1800,6 @@ document.addEventListener('DOMContentLoaded', () => {
       formData.append('website_url_check', honeypot.value);
     }
 
-    if (state.apiKey) {
-      formData.append('api_key', state.apiKey);
-    }
-
     // Append all staged photos (1 to 5) with angle hints without file duplication
     const angleTypes = [];
     state.photos.forEach((photo) => {
@@ -1759,6 +1807,14 @@ document.addEventListener('DOMContentLoaded', () => {
       angleTypes.push(photo.angleType || 'other');
     });
     formData.append('angle_types', JSON.stringify(angleTypes));
+
+    const controller = new AbortController();
+    activeGradeController = controller;
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 55000);
 
     try {
       const headers = {};
@@ -1769,25 +1825,32 @@ document.addEventListener('DOMContentLoaded', () => {
       const res = await fetch('/api/grade', {
         method: 'POST',
         headers: headers,
-        body: formData
+        body: formData,
+        signal: controller.signal
       });
 
       let data;
       try {
         data = await res.json();
       } catch (jsonErr) {
-        if (res.status === 413) {
-          throw new Error('Total upload payload exceeded size limits. Please try with fewer photos or smaller image files.');
-        }
-        throw new Error(`Inspection failed (Server HTTP ${res.status}).`);
+        const parseErr = new Error(
+          res.status === 413
+            ? 'Total upload payload exceeded size limits. Please try with fewer photos or smaller image files.'
+            : `Inspection failed (Server HTTP ${res.status}).`
+        );
+        parseErr.httpStatus = res.status;
+        throw parseErr;
       }
 
       if (!res.ok) {
         const errorDetail = data && (data.detail || data.message);
-        if (res.status === 413) {
-          throw new Error(formatUserFacingError(errorDetail, 'Upload payload exceeded size limits. Please try with fewer photos.'));
-        }
-        throw new Error(formatUserFacingError(errorDetail, 'Inspection failed. Please check the photos and try again.'));
+        const apiErr = new Error(
+          res.status === 413
+            ? formatUserFacingError(errorDetail, 'Upload payload exceeded size limits. Please try with fewer photos.')
+            : formatUserFacingError(errorDetail, 'Inspection failed. Please check the photos and try again.')
+        );
+        apiErr.httpStatus = res.status;
+        throw apiErr;
       }
 
       stopLoadingAnimation(() => {
@@ -1825,13 +1888,28 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) {
       stopLoadingAnimation();
       inspectorBay.classList.remove('hidden');
-      const userMessage = formatUserFacingError(err, 'Inspection failed. Please check the photos and try again.');
 
-      const isOvenFull = userMessage.toLowerCase().includes('oven') ||
-                         userMessage.toLowerCase().includes('capacity') ||
-                         userMessage.toLowerCase().includes('quota') ||
-                         userMessage.toLowerCase().includes('limit') ||
-                         userMessage.includes('429');
+      if (err && err.name === 'AbortError') {
+        if (gradeCancelledByUser) {
+          showToast({
+            type: 'info',
+            title: 'Inspection Cancelled',
+            message: 'Loaf inspection was cancelled. You can adjust your photos and try again anytime.'
+          });
+        } else if (timedOut) {
+          showToast({
+            type: 'warning',
+            title: 'Inspection Timed Out',
+            message: 'The bakery oven took a little too long to respond. Please try submitting again!'
+          });
+        }
+        return;
+      }
+
+      const userMessage = formatUserFacingError(err, 'Inspection failed. Please check the photos and try again.');
+      const isOvenFull = (err && err.httpStatus === 429) ||
+                         userMessage.toLowerCase().includes('maximum capacity') ||
+                         userMessage.toLowerCase().includes('rate limit reached');
                          
       if (isOvenFull) {
         showOvenAlert(userMessage);
@@ -1843,6 +1921,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
       }
     } finally {
+      clearTimeout(timeoutId);
+      activeGradeController = null;
+      gradeCancelledByUser = false;
       isGradingActive = false;
     }
   });
@@ -2050,17 +2131,19 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function renderSubScore(prefix, sub) {
-    document.getElementById(`${prefix}ScoreNum`).textContent = formatScore(sub.score);
-    document.getElementById(`${prefix}StatusTag`).textContent = (sub.status || '').replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '').trim();
-    document.getElementById(`${prefix}Critique`).textContent = (sub.critique || '').replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '').trim();
+    const safeSub = (sub && typeof sub === 'object') ? sub : { score: 0, status: '', critique: '', observations: [] };
+    const safeScore = Number.isFinite(Number(safeSub.score)) ? Number(safeSub.score) : 0;
+    document.getElementById(`${prefix}ScoreNum`).textContent = formatScore(safeScore);
+    document.getElementById(`${prefix}StatusTag`).textContent = (safeSub.status || '').replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '').trim();
+    document.getElementById(`${prefix}Critique`).textContent = (safeSub.critique || '').replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '').trim();
     
-    const pct = Math.min(100, Math.round((sub.score / 25) * 100));
+    const pct = Math.max(0, Math.min(100, Math.round((safeScore / 25) * 100)));
     document.getElementById(`${prefix}Bar`).style.width = `${pct}%`;
 
     const obsList = document.getElementById(`${prefix}Observations`);
     obsList.innerHTML = '';
-    (sub.observations || []).forEach(obs => {
-      const cleanObs = obs.replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '').trim();
+    (safeSub.observations || []).forEach(obs => {
+      const cleanObs = String(obs).replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '').trim();
       const li = document.createElement('li');
       li.className = 'flex items-start gap-2 text-stone-700';
       li.innerHTML = `<span class="w-1 h-1 rounded-full bg-orange-400 mt-1.5 shrink-0"></span><span>${escapeHtml(cleanObs)}</span>`;
@@ -2073,15 +2156,20 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!grid) return;
     grid.innerHTML = '';
 
-    const angleNotesKeys = ['front', 'side', 'top'];
-    const defaultLabels = ['Front Elevation', 'Lateral Profile', 'Dorsal Projection', 'Perspective 4', 'Perspective 5'];
-    const icons = ['eye', 'move-horizontal', 'compass', 'camera', 'camera'];
+    const angleMeta = {
+      front: { label: 'Front Elevation', icon: 'eye' },
+      side: { label: 'Lateral Profile', icon: 'move-horizontal' },
+      top: { label: 'Dorsal Projection', icon: 'compass' },
+    };
+    const classifications = Array.isArray(result.angle_classifications) ? result.angle_classifications : [];
 
     state.photos.forEach((photo, idx) => {
-      const noteKey = angleNotesKeys[idx];
-      const note = result.angle_notes && noteKey ? result.angle_notes[noteKey] : null;
-      const label = defaultLabels[idx] || `Photo ${idx + 1}`;
-      const icon = icons[idx] || 'camera';
+      const aiClass = classifications[idx] ? String(classifications[idx]).toLowerCase() : '';
+      const resolvedAngle = angleMeta[aiClass] ? aiClass : (angleMeta[photo.angleType] ? photo.angleType : 'other');
+      const meta = angleMeta[resolvedAngle] || { label: `Perspective ${idx + 1}`, icon: 'camera' };
+      const note = (result.angle_notes && resolvedAngle !== 'other') ? result.angle_notes[resolvedAngle] : null;
+      const label = meta.label;
+      const icon = meta.icon;
 
       const card = document.createElement('div');
       card.className = 'p-3 rounded-xl bg-orange-50/50 border border-orange-200/90 flex flex-col gap-2 shadow-2xs';

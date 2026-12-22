@@ -2,6 +2,7 @@ import os
 import re
 import io
 import json
+import asyncio
 import logging
 import contextvars
 import hmac
@@ -235,6 +236,40 @@ def check_free_tier_limits(client_ip: str, is_server_key: bool):
         raise HTTPException(status_code=503, detail="We could not verify the grading limit right now. Please try again shortly.")
 
     return True, ""
+
+
+def release_free_tier_limit(client_ip: str, is_server_key: bool):
+    """Best-effort refund of hourly/daily quota when an upstream Gemini outage fails the request."""
+    if not is_server_key:
+        return
+
+    now = datetime.now(timezone.utc)
+    hour_bucket = now.strftime("%Y-%m-%dT%H")
+    day_bucket = now.strftime("%Y-%m-%d")
+    try:
+        ip_digest = hmac.new(
+            require_configured_secret(SIGNATURE_SECRET, "SIGNATURE_SECRET").encode("utf-8"),
+            client_ip.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        session = get_boto3_session()
+        table = session.resource("dynamodb").Table(DYNAMODB_TABLE_NAME)
+        for key in (
+            {"pk": f"LIMIT#IP#{hour_bucket}", "sk": f"CLIENT#{ip_digest}"},
+            {"pk": f"LIMIT#DAILY#{day_bucket}", "sk": "COUNT"},
+        ):
+            try:
+                table.update_item(
+                    Key=key,
+                    UpdateExpression="SET #count = #count - :one",
+                    ConditionExpression="attribute_exists(#count) AND #count > :zero",
+                    ExpressionAttributeNames={"#count": "count"},
+                    ExpressionAttributeValues={":one": 1, ":zero": 0},
+                )
+            except Exception:
+                pass
+    except Exception as err:
+        logger.debug("Best-effort quota refund skipped client=%s error=%s", safe_identifier(client_ip), err)
 
 
 # Upload validation limits
@@ -1219,6 +1254,221 @@ async def get_samples():
 
 # Multi-Key Pool & Health Tracking
 key_exhaustion_tracker: Dict[str, float] = {}
+DEFAULT_GEMINI_MODEL = os.getenv("DEFAULT_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+FALLBACK_GEMINI_MODEL = os.getenv("FALLBACK_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
+GEMINI_REQUEST_TIMEOUT_SECONDS = max(10.0, float(os.getenv("GEMINI_REQUEST_TIMEOUT_SECONDS", "45")))
+ALLOWED_SERVER_MODELS = {
+    DEFAULT_GEMINI_MODEL,
+    FALLBACK_GEMINI_MODEL,
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+}
+MODEL_NAME_RE = re.compile(r"^[a-zA-Z0-9._-]{3,64}$")
+EMOJI_RE = re.compile(
+    "["
+    "\U0001F300-\U0001F5FF"
+    "\U0001F600-\U0001F64F"
+    "\U0001F680-\U0001F6FF"
+    "\U0001F700-\U0001F77F"
+    "\U0001F780-\U0001F7FF"
+    "\U0001F800-\U0001F8FF"
+    "\U0001F900-\U0001F9FF"
+    "\U0001FA00-\U0001FAFF"
+    "\U00002600-\U000027BF"
+    "\U0000FE0F"
+    "]+",
+    flags=re.UNICODE,
+)
+
+
+def strip_emojis(value: Any) -> str:
+    """Removes raw emoji characters from model output to keep UI strictly editorial."""
+    if value is None:
+        return ""
+    return EMOJI_RE.sub("", str(value)).strip()
+
+
+def resolve_target_model(requested_model: Optional[str], is_server_key: bool) -> str:
+    """Validates and normalizes the requested Gemini model name."""
+    candidate = (requested_model or "").strip()
+    if not candidate or not MODEL_NAME_RE.match(candidate):
+        return DEFAULT_GEMINI_MODEL
+    if is_server_key and candidate not in ALLOWED_SERVER_MODELS:
+        logger.warning("Disallowed model requested on server key model=%s fallback=%s", candidate, DEFAULT_GEMINI_MODEL)
+        return DEFAULT_GEMINI_MODEL
+    return candidate
+
+
+def compute_grade_letter(score: float) -> str:
+    """Deterministically maps overall_score (0.00-100.00) to the official letter grade."""
+    if score >= 95.0:
+        return "A+"
+    if score >= 90.0:
+        return "A"
+    if score >= 85.0:
+        return "B+"
+    if score >= 80.0:
+        return "B"
+    if score >= 75.0:
+        return "C+"
+    if score >= 65.0:
+        return "C"
+    if score >= 55.0:
+        return "D+"
+    if score >= 45.0:
+        return "D"
+    return "F"
+
+
+def max_multi_angle_bonus_for_count(image_count: int) -> float:
+    """Returns the maximum allowed multi-angle telemetry bonus for a given unique photo count."""
+    if image_count <= 1:
+        return 0.0
+    if image_count == 2:
+        return 2.0
+    if image_count == 3:
+        return 4.0
+    return 5.0
+
+
+def _clamp_float(value: Any, low: float, high: float, default: float = 0.0) -> float:
+    try:
+        num = float(value)
+        if num != num:  # NaN guard
+            num = default
+    except (TypeError, ValueError):
+        num = default
+    return round(max(low, min(high, num)), 2)
+
+
+def normalize_analysis_result(
+    raw_data: Dict[str, Any],
+    image_count: int,
+    requested_cat_name: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Deterministically reconciles AI grading output: clamps scores, enforces arithmetic,
+    aligns grade_letter, applies multi-angle bonus caps, zeroes disqualifications, and strips emojis.
+    """
+    data = dict(raw_data) if isinstance(raw_data, dict) else {}
+    is_cat = bool(data.get("is_cat", True))
+
+    sub_defaults = {
+        "paw_tuck": ("Peet Concealment", "Front and rear paw concealment evaluated."),
+        "tail_tuck": ("Tail Wrap", "Tail concealment and drag profile evaluated."),
+        "elbow_compactness": ("Elbow Fold", "Elbow compactness and dough contour evaluated."),
+        "crust_symmetry": ("Crust Symmetry", "Dorsal symmetry and coat uniformity evaluated."),
+    }
+
+    normalized_subs: Dict[str, Dict[str, Any]] = {}
+    sub_sum = 0.0
+    for key, (default_status, default_critique) in sub_defaults.items():
+        raw_sub = data.get(key)
+        if not isinstance(raw_sub, dict):
+            raw_sub = {}
+        score = 0.0 if not is_cat else _clamp_float(raw_sub.get("score"), 0.0, 25.0, 0.0)
+        sub_sum += score
+        raw_obs = raw_sub.get("observations")
+        obs_list = [strip_emojis(o) for o in raw_obs if strip_emojis(o)] if isinstance(raw_obs, list) else []
+        normalized_subs[key] = {
+            "score": score,
+            "status": strip_emojis(raw_sub.get("status")) or ("Disqualified" if not is_cat else default_status),
+            "critique": strip_emojis(raw_sub.get("critique")) or ("" if not is_cat else default_critique),
+            "observations": obs_list[:5],
+        }
+
+    if not is_cat:
+        multi_angle_bonus = 0.0
+        overall_score = 0.0
+        grade_letter = "F"
+        rejection_reason = strip_emojis(data.get("rejection_reason")) or strip_emojis(data.get("summary_critique")) or (
+            "Disqualification: Inspector sensors could not confirm an authentic domestic feline loaf."
+        )
+        loaf_rank = strip_emojis(data.get("loaf_rank")) or "Audit Disqualification: Non-Feline Subject"
+        bread_classification = strip_emojis(data.get("bread_classification")) or "Non-Feline Imposter"
+        summary_critique = strip_emojis(data.get("summary_critique")) or rejection_reason
+        drag_coefficient = 0.99
+        oar_detected = False
+        face_loaf = False
+    else:
+        max_bonus = max_multi_angle_bonus_for_count(image_count)
+        multi_angle_bonus = _clamp_float(data.get("multi_angle_bonus"), 0.0, max_bonus, 0.0)
+        overall_score = round(min(100.0, sub_sum + multi_angle_bonus), 2)
+        grade_letter = compute_grade_letter(overall_score)
+        rejection_reason = None
+        loaf_rank = strip_emojis(data.get("loaf_rank")) or "Certified Domestic Loaf"
+        bread_classification = strip_emojis(data.get("bread_classification")) or "Artisan Hearth Loaf"
+        summary_critique = strip_emojis(data.get("summary_critique")) or "Official feline loaf posture inspection completed."
+        drag_coefficient = _clamp_float(data.get("drag_coefficient"), 0.01, 0.99, 0.15)
+        oar_detected = bool(data.get("oar_detected", False))
+        face_loaf = bool(data.get("face_loaf", False))
+
+    cleaned_requested_name = strip_emojis(requested_cat_name) if requested_cat_name else ""
+    if cleaned_requested_name and cleaned_requested_name.lower() not in {"anonymous subject", "anonymous baker", "none"}:
+        cat_name = cleaned_requested_name
+    else:
+        cat_name = strip_emojis(data.get("cat_name")) or "The Mysterious Loaf"
+
+    raw_badges = data.get("badges")
+    badges = [strip_emojis(b) for b in raw_badges if strip_emojis(b)][:6] if isinstance(raw_badges, list) else []
+
+    raw_tips = data.get("fun_tips_for_cat")
+    tips = [strip_emojis(t) for t in raw_tips if strip_emojis(t)][:5] if isinstance(raw_tips, list) else []
+
+    raw_notes = data.get("angle_notes")
+    angle_notes = {}
+    if isinstance(raw_notes, dict):
+        for k in ("front", "side", "top"):
+            note_val = strip_emojis(raw_notes.get(k))
+            if note_val:
+                angle_notes[k] = note_val
+
+    raw_classes = data.get("angle_classifications")
+    angle_classifications: List[str] = []
+    if isinstance(raw_classes, list):
+        for c in raw_classes:
+            c_norm = strip_emojis(c).lower()
+            if c_norm in {"front", "side", "top", "other"}:
+                angle_classifications.append(c_norm)
+            elif "front" in c_norm:
+                angle_classifications.append("front")
+            elif "side" in c_norm:
+                angle_classifications.append("side")
+            elif "top" in c_norm:
+                angle_classifications.append("top")
+            else:
+                angle_classifications.append("other")
+
+    best_idx = data.get("best_thumbnail_index")
+    try:
+        best_idx = int(best_idx) if best_idx is not None else 0
+    except (TypeError, ValueError):
+        best_idx = 0
+
+    return {
+        "is_cat": is_cat,
+        "rejection_reason": rejection_reason,
+        "cat_name": cat_name,
+        "overall_score": overall_score,
+        "grade_letter": grade_letter,
+        "loaf_rank": loaf_rank,
+        "bread_classification": bread_classification,
+        "summary_critique": summary_critique,
+        "paw_tuck": normalized_subs["paw_tuck"],
+        "tail_tuck": normalized_subs["tail_tuck"],
+        "elbow_compactness": normalized_subs["elbow_compactness"],
+        "crust_symmetry": normalized_subs["crust_symmetry"],
+        "drag_coefficient": drag_coefficient,
+        "oar_detected": oar_detected,
+        "face_loaf": face_loaf,
+        "multi_angle_bonus": multi_angle_bonus,
+        "badges": badges,
+        "fun_tips_for_cat": tips,
+        "angle_notes": angle_notes,
+        "best_thumbnail_index": best_idx,
+        "angle_classifications": angle_classifications,
+    }
 
 def get_server_api_keys() -> List[str]:
     """Retrieves all configured Gemini API keys from environment variables.
@@ -1462,8 +1712,21 @@ async def grade_loaf(
     if not submitted_images:
         raise HTTPException(status_code=400, detail="Please upload between 1 and 5 cat photos.")
 
+    # Deduplicate identical uploaded photos by SHA-256 while preserving order so duplicate
+    # uploads cannot inflate multi-angle telemetry bonuses.
+    unique_images = []
+    submitted_hashes = []
+    seen_hashes = set()
+    for label, img_bytes, mime in submitted_images:
+        digest = hashlib.sha256(img_bytes).hexdigest()
+        if digest in seen_hashes:
+            continue
+        seen_hashes.add(digest)
+        unique_images.append((label, img_bytes, mime))
+        submitted_hashes.append(digest)
+    submitted_images = unique_images
+
     # Guard against uploading or grading benchmark reference cats
-    submitted_hashes = [hashlib.sha256(img[1]).hexdigest() for img in submitted_images]
     if any(h in SAMPLE_IMAGE_HASHES for h in submitted_hashes):
         raise HTTPException(
             status_code=400,
@@ -1504,6 +1767,7 @@ async def grade_loaf(
 
     # Call Gemini API
     if not GENAI_AVAILABLE:
+        release_free_tier_limit(client_ip, is_server_key)
         raise HTTPException(
             status_code=500,
             detail="The google-genai SDK is not available on the server. Please install dependencies or use demo mode."
@@ -1529,7 +1793,7 @@ async def grade_loaf(
             "Calculate overall_score (0.00-100.00), bread classification, honorary loaf rank, drag coefficient, and witty constructive feedback."
         )
 
-        target_model = model or "gemini-3.8-flash"
+        target_model = resolve_target_model(model, is_server_key)
         logger.info("Preparing Gemini evaluation model=%s image_count=%d client=%s key_count=%d", target_model, len(submitted_images), safe_identifier(client_ip), len(keys_to_try))
 
         safety_settings = [
@@ -1554,8 +1818,8 @@ async def grade_loaf(
         response = None
         last_api_error = None
         models_to_try = [target_model]
-        if target_model != "gemini-3.5-flash-lite":
-            models_to_try.append("gemini-3.5-flash-lite")
+        if target_model != FALLBACK_GEMINI_MODEL:
+            models_to_try.append(FALLBACK_GEMINI_MODEL)
 
         # Multi-Key Failover Loop: iterate through available keys in pool
         for key_idx, active_key in enumerate(keys_to_try):
@@ -1566,16 +1830,21 @@ async def grade_loaf(
             for attempt, model_candidate in enumerate(models_to_try):
                 try:
                     logger.debug("Attempting Gemini generation key_suffix=%s key_position=%d key_count=%d model=%s", key_id, key_idx + 1, len(keys_to_try), model_candidate)
-                    response = client.models.generate_content(
-                        model=model_candidate,
-                        contents=contents_parts,
-                        config=types.GenerateContentConfig(
-                            response_mime_type="application/json",
-                            response_schema=LoafAnalysisResult,
-                            system_instruction=SYSTEM_PROMPT,
-                            safety_settings=safety_settings,
-                            temperature=0.3
-                        )
+                    gen_config = types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=LoafAnalysisResult,
+                        system_instruction=SYSTEM_PROMPT,
+                        safety_settings=safety_settings,
+                        temperature=0.3
+                    )
+                    response = await asyncio.wait_for(
+                        asyncio.to_thread(
+                            client.models.generate_content,
+                            model=model_candidate,
+                            contents=contents_parts,
+                            config=gen_config,
+                        ),
+                        timeout=GEMINI_REQUEST_TIMEOUT_SECONDS,
                     )
                     success_for_key = True
                     # Clear cooldown entry on success
@@ -1583,16 +1852,26 @@ async def grade_loaf(
                     break
                 except Exception as attempt_err:
                     err_text = str(attempt_err)
+                    err_lower = err_text.lower()
                     last_api_error = attempt_err
 
-                    # 1. 503 UNAVAILABLE on Google side -> retry secondary model on same key
-                    if ("503" in err_text or "UNAVAILABLE" in err_text) and attempt < len(models_to_try) - 1:
-                        logger.warning("Gemini model unavailable; retrying key_suffix=%s model=%s fallback_model=%s", key_id, model_candidate, models_to_try[attempt+1])
-                        time.sleep(1.0)
+                    # 1. Transient upstream error (503/500/504/timeout) -> retry secondary model on same key
+                    is_transient = (
+                        isinstance(attempt_err, asyncio.TimeoutError)
+                        or "503" in err_text
+                        or "500" in err_text
+                        or "504" in err_text
+                        or "UNAVAILABLE" in err_text
+                        or "deadline" in err_lower
+                        or "timed out" in err_lower
+                    )
+                    if is_transient and attempt < len(models_to_try) - 1:
+                        logger.warning("Gemini model transient failure; retrying key_suffix=%s model=%s fallback_model=%s", key_id, model_candidate, models_to_try[attempt + 1])
+                        await asyncio.sleep(1.0)
                         continue
 
                     # 2. 429 Quota Exceeded -> put key on 15-minute cooldown and break to fail over to next key
-                    if "RESOURCE_EXHAUSTED" in err_text or "429" in err_text or "quota" in err_text.lower():
+                    if "RESOURCE_EXHAUSTED" in err_text or "429" in err_text or "quota" in err_lower:
                         key_exhaustion_tracker[key_id] = time.time() + 900
                         logger.warning("Gemini key quota exhausted; entering cooldown key_suffix=%s", key_id)
                         break
@@ -1603,7 +1882,7 @@ async def grade_loaf(
                         break
 
                     # 4. Content policy or 400 Bad Request
-                    if "SAFETY" in err_text or "harm" in err_text.lower() or "blocked" in err_text.lower() or "400" in err_text:
+                    if "SAFETY" in err_text or "harm" in err_lower or "blocked" in err_lower or "400" in err_text:
                         raise attempt_err
 
             if success_for_key:
@@ -1622,15 +1901,21 @@ async def grade_loaf(
                 detail="The uploaded photo could not be evaluated due to content safety guidelines. Please ensure your photos are family-friendly cat pictures."
             )
 
-        analysis_data = json.loads(response.text)
-        if "overall_score" in analysis_data and analysis_data["overall_score"] is not None:
-            analysis_data["overall_score"] = round(float(analysis_data["overall_score"]), 2)
-        for sub_key in ["paw_tuck", "tail_tuck", "elbow_compactness", "crust_symmetry"]:
-            sub_dict = analysis_data.get(sub_key)
-            if isinstance(sub_dict, dict) and "score" in sub_dict and sub_dict["score"] is not None:
-                sub_dict["score"] = round(float(sub_dict["score"]), 2)
-        if "multi_angle_bonus" in analysis_data and analysis_data["multi_angle_bonus"] is not None:
-            analysis_data["multi_angle_bonus"] = round(float(analysis_data["multi_angle_bonus"]), 2)
+        try:
+            raw_analysis = json.loads(response.text)
+        except json.JSONDecodeError as parse_err:
+            logger.error("Gemini returned malformed JSON during grading error=%s", parse_err)
+            release_free_tier_limit(client_ip, is_server_key)
+            raise HTTPException(
+                status_code=503,
+                detail="The loaf inspector returned an incomplete scorecard. Please try again in a moment."
+            )
+
+        analysis_data = normalize_analysis_result(
+            raw_analysis,
+            image_count=len(submitted_images),
+            requested_cat_name=cat_name,
+        )
 
         is_cat = bool(analysis_data.get("is_cat", True))
 
@@ -1643,7 +1928,7 @@ async def grade_loaf(
                 "demo_mode": False
             })
 
-        all_image_hashes = [hashlib.sha256(img[1]).hexdigest() for img in submitted_images]
+        all_image_hashes = submitted_hashes
         best_idx = analysis_data.get("best_thumbnail_index")
         angle_classes = analysis_data.get("angle_classifications") or []
         
@@ -1674,38 +1959,51 @@ async def grade_loaf(
             "demo_mode": False
         })
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Gemini API error: {e}", exc_info=True)
         err_str = str(e)
-        if "SAFETY" in err_str or "harm" in err_str.lower() or "blocked" in err_str.lower():
+        err_lower = err_str.lower()
+        if isinstance(e, asyncio.TimeoutError) or "timed out" in err_lower or "deadline" in err_lower:
+            release_free_tier_limit(client_ip, is_server_key)
+            raise HTTPException(
+                status_code=504,
+                detail="The loaf inspection took too long to finish. Your hourly slot was not used—please try again in a moment."
+            )
+        if "SAFETY" in err_str or "harm" in err_lower or "blocked" in err_lower:
             raise HTTPException(
                 status_code=400,
                 detail="The uploaded photo could not be processed due to content safety guidelines. Please ensure your photos are family-friendly cat pictures."
             )
         elif "API_KEY_INVALID" in err_str or "403" in err_str or "unregistered" in err_str:
+            release_free_tier_limit(client_ip, is_server_key)
             raise HTTPException(
                 status_code=503,
                 detail="The evaluation service is temporarily unavailable due to scheduled maintenance. Please check back shortly."
             )
-        elif "RESOURCE_EXHAUSTED" in err_str or "429" in err_str or "quota" in err_str.lower():
+        elif "RESOURCE_EXHAUSTED" in err_str or "429" in err_str or "quota" in err_lower:
+            release_free_tier_limit(client_ip, is_server_key)
             raise HTTPException(
                 status_code=429,
                 detail="The bakery ovens are currently at maximum capacity for today. Daily public evaluation slots have been filled. Please check back tomorrow when fresh slots open up, or explore Flash's certified benchmark dataset below!"
             )
-        elif "503" in err_str or "UNAVAILABLE" in err_str or "high demand" in err_str.lower():
+        elif "503" in err_str or "UNAVAILABLE" in err_str or "high demand" in err_lower:
+            release_free_tier_limit(client_ip, is_server_key)
             raise HTTPException(
                 status_code=503,
-                detail="The AI vision model is experiencing temporary high demand from Google. Please wait a few moments and try again."
+                detail="The AI vision model is experiencing temporary high demand from Google. Your hourly slot was not used—please wait a few moments and try again."
             )
         elif "400" in err_str or "INVALID_ARGUMENT" in err_str:
             raise HTTPException(
                 status_code=400,
-                detail="Unable to process uploaded images. Please ensure files are valid JPEG or PNG images."
+                detail="Unable to process uploaded images. Please ensure files are valid JPEG, PNG, or WebP images."
             )
         else:
+            release_free_tier_limit(client_ip, is_server_key)
             raise HTTPException(
                 status_code=500,
-                detail=f"An error occurred during evaluation: {err_str[:200]}"
+                detail="Something went wrong while baking your loaf scorecard. Your hourly slot was not used—please try again shortly."
             )
 
 
