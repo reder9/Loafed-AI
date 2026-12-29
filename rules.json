@@ -20,12 +20,27 @@
     "status": "200"
   },
   {
+    "source": "/leaderboard",
+    "target": "/leaderboard.html",
+    "status": "200"
+  },
+  {
+    "source": "/privacy",
+    "target": "/privacy.html",
+    "status": "200"
+  },
+  {
+    "source": "/terms",
+    "target": "/terms.html",
+    "status": "200"
+  },
+  {
     "source": "/static/<*>",
     "target": "/<*>",
     "status": "200"
   },
   {
-    "source": "</^[^.]+$|\\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|xml|webp|webmanifest)$)([^.]+$)/>",
+    "source": "</^[^.]+$|\\.(?!(css|gif|html|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|xml|webp|webmanifest)$)([^.]+$)/>",
     "target": "/index.html",
     "status": "200"
   }
