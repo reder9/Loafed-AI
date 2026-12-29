@@ -498,7 +498,7 @@
               <i data-lucide="share-2" class="w-4 h-4"></i>
               <span>Share Loaf</span>
             </button>
-            <a href="/" class="min-h-[40px] px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs flex items-center gap-1.5 transition-colors">
+            <a id="loafChallengeActionBtn" href="/" class="min-h-[40px] px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs flex items-center gap-1.5 transition-colors">
               <i data-lucide="camera" class="w-4 h-4 text-orange-700"></i>
               <span>Grade Your Cat</span>
             </a>
@@ -515,7 +515,7 @@
             Upload 1 to 5 photos of your cat to receive an official multi-angle posture inspection from our AI bakery auditor and challenge this score.
           </p>
         </div>
-        <a href="/#inspectorBay" class="cta-banner-btn min-h-[48px] px-6 py-3 rounded-xl bg-white text-orange-900 hover:bg-orange-50 font-black text-xs sm:text-sm shadow-md transition-all shrink-0 active:scale-95 inline-flex items-center justify-center gap-2 shimmer-btn btn-tactile" aria-label="Grade Your Cat Loaf">
+        <a id="challengeLoafCtaBtn" href="/#inspectorBay" class="cta-banner-btn min-h-[48px] px-6 py-3 rounded-xl bg-white text-orange-900 hover:bg-orange-50 font-black text-xs sm:text-sm shadow-md transition-all shrink-0 active:scale-95 inline-flex items-center justify-center gap-2 shimmer-btn btn-tactile" aria-label="Grade Your Cat Loaf">
           <i data-lucide="camera" class="w-4 h-4 text-orange-600"></i>
           <span>Grade Your Cat Loaf</span>
         </a>
@@ -546,7 +546,7 @@
   </footer>
 
   <!-- Photo Lightbox Modal -->
-  <div id="photoLightboxModal" class="hidden fixed inset-0 z-50 bg-stone-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="photoLightboxModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-stone-950/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="max-w-xl w-full p-4 relative bg-white rounded-2xl border border-stone-300 shadow-2xl flex flex-col">
       <div class="flex items-center justify-between pb-2 mb-2 border-b border-stone-200">
         <h3 id="lightboxCatName" class="text-sm font-black text-stone-900">Cat Portrait</h3>
@@ -566,7 +566,7 @@
   <!-- Hidden Canvas for Certificate Generation (1200 x 800 Archival Resolution) -->
   <canvas id="certificateCanvas" class="hidden" width="1200" height="800"></canvas>
 
-  <script src="/static/loaf.js?v=20261008a" defer></script>
+  <script src="/static/loaf.js?v=20261228a" defer></script>
   <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "4e3532eb872a4fe0bdbdbd770776a529"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

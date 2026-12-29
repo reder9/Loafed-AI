@@ -380,7 +380,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (imgUrl) {
       catImg = await loadImage(imgUrl);
     }
-    const mascotLogoImg = await loadImage('/static/logo.png');
+    let mascotLogoImg = await loadImage('/static/logo.webp');
+    if (!mascotLogoImg) {
+      mascotLogoImg = await loadImage('/static/logo.png');
+    }
 
     // 1. Background Antique Archival Parchment
     const bgGrad = ctx.createRadialGradient(w / 2, h / 2, 80, w / 2, h / 2, 720);
@@ -966,9 +969,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
 
-      // Share URL
-      const shareUrl = `${currentOrigin}/loaf?id=${encodeURIComponent(data.entry_id)}`;
+      // Share URL & Head-to-Head Challenge CTAs
+      const resolvedEntryId = data.entry_id || entryId;
+      const shareUrl = `${currentOrigin}/loaf?id=${encodeURIComponent(resolvedEntryId)}`;
       if (loafShareUrlInput) loafShareUrlInput.value = shareUrl;
+      const challengeHref = `/?challenge=${encodeURIComponent(resolvedEntryId)}`;
+      const challengeCtaBtn = document.getElementById('challengeLoafCtaBtn');
+      if (challengeCtaBtn) challengeCtaBtn.href = challengeHref;
+      const challengeActionBtn = document.getElementById('loafChallengeActionBtn');
+      if (challengeActionBtn) challengeActionBtn.href = challengeHref;
 
       // Ownership badge
       const isOwner = isLocalOwner(data.entry_id);

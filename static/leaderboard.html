@@ -268,7 +268,7 @@
   </footer>
 
   <!-- Auth / Sign In Modal (RederSoft Unified Pattern) -->
-  <div id="authModal" class="hidden fixed inset-0 z-50 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+  <div id="authModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
     <div class="bakery-card max-w-md w-full p-6 sm:p-7 relative bg-white border border-orange-200 shadow-2xl rounded-3xl my-auto animate-in fade-in zoom-in-95 duration-200">
       <button id="closeAuthModalBtn" class="modal-close-btn" aria-label="Close sign in modal">
         <i data-lucide="x" class="w-4 h-4"></i>
@@ -493,7 +493,7 @@
   </div>
 
   <!-- Baker Profile & Settings Modal -->
-  <div id="profileModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="profileModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bakery-card max-w-lg w-full p-6 sm:p-7 relative bg-white border border-orange-200/90 shadow-2xl max-h-[90vh] overflow-y-auto">
       <button id="closeProfileBtn" class="modal-close-btn" aria-label="Close profile modal">
         <i data-lucide="x" class="w-4 h-4"></i>
@@ -609,7 +609,7 @@
   </div>
 
   <!-- Delete Account Confirmation Modal -->
-  <div id="deleteAccountModal" class="hidden fixed inset-0 z-50 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="deleteAccountModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bakery-card max-w-sm w-full p-6 relative bg-white border border-red-200 shadow-2xl">
       <div class="flex items-center gap-3 mb-3 text-red-600">
         <div class="w-11 h-11 rounded-2xl bg-red-100 border border-red-200 flex items-center justify-center shrink-0 shadow-xs">
@@ -633,7 +633,7 @@
   </div>
 
   <!-- Report Submission Modal -->
-  <div id="reportModal" class="hidden fixed inset-0 z-50 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="reportModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bakery-card max-w-md w-full p-5 sm:p-6 relative bg-white border border-amber-300 shadow-2xl rounded-3xl animate-in fade-in zoom-in-95 duration-200">
       <button id="closeReportModalBtn" type="button" class="modal-close-btn" aria-label="Close report dialog">
         <i data-lucide="x" class="w-4 h-4"></i>
@@ -697,7 +697,7 @@
   </div>
 
   <!-- Confirm Action Modal (Generic Stylized Confirmation) -->
-  <div id="confirmActionModal" class="hidden fixed inset-0 z-50 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="confirmActionModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bakery-card max-w-sm w-full p-5 sm:p-6 relative bg-white border border-rose-200 shadow-2xl rounded-3xl animate-in fade-in zoom-in-95 duration-200">
       <div class="flex items-center gap-3 mb-3 text-rose-600">
         <div id="confirmActionModalIconWrap" class="w-11 h-11 rounded-2xl bg-rose-100 border border-rose-200 flex items-center justify-center shrink-0 shadow-2xs">
@@ -724,7 +724,7 @@
   </div>
 
   <!-- Share Link Fallback Modal -->
-  <div id="copyLinkModal" class="hidden fixed inset-0 z-50 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="copyLinkModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bakery-card max-w-sm w-full p-5 sm:p-6 relative bg-white border border-amber-300 shadow-2xl rounded-3xl animate-in fade-in zoom-in-95 duration-200">
       <button id="closeCopyLinkModalBtn" type="button" class="modal-close-btn" aria-label="Close copy link modal">
         <i data-lucide="x" class="w-4 h-4"></i>
@@ -757,7 +757,7 @@
   </div>
 
   <!-- Loaf Inspection Details Modal -->
-  <div id="loafDetailsModal" class="hidden fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+  <div id="loafDetailsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
     <div class="bakery-card max-w-2xl w-full p-5 sm:p-7 relative bg-white border border-amber-300 shadow-2xl rounded-3xl my-auto animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
       <!-- Sleek Animated Gradient Loading Bar across Top -->
       <div id="loafDetailsTopProgress" class="absolute top-0 left-0 right-0 h-1 overflow-hidden bg-orange-100/80 z-10">
@@ -1079,7 +1079,7 @@
   </div>
 
   <!-- Photo Lightbox Modal -->
-  <div id="photoLightboxModal" class="hidden fixed inset-0 z-50 bg-stone-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="photoLightboxModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-stone-950/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="max-w-xl w-full p-4 relative bg-white rounded-2xl border border-stone-300 shadow-2xl flex flex-col">
       <div class="flex items-center justify-between pb-2 mb-2 border-b border-stone-200">
         <h3 id="lightboxCatName" class="text-sm font-black text-stone-900">Cat Name</h3>
@@ -1099,7 +1099,7 @@
   <!-- Hidden Canvas for Certificate Generation -->
   <canvas id="certificateCanvas" class="hidden" width="1200" height="800"></canvas>
 
-  <script src="/static/leaderboard.js?v=20261008b" defer></script>
+  <script src="/static/leaderboard.js?v=20261228a" defer></script>
   <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "4e3532eb872a4fe0bdbdbd770776a529"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

@@ -10,6 +10,16 @@
     "status": "200"
   },
   {
+    "source": "/loaf",
+    "target": "https://icz2vnxl323hercs3quu7uctpu0celxt.lambda-url.us-east-1.on.aws/loaf",
+    "status": "200"
+  },
+  {
+    "source": "/loaf/<*>",
+    "target": "https://icz2vnxl323hercs3quu7uctpu0celxt.lambda-url.us-east-1.on.aws/loaf/<*>",
+    "status": "200"
+  },
+  {
     "source": "/static/<*>",
     "target": "/<*>",
     "status": "200"

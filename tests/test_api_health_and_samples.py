@@ -8,7 +8,8 @@ def test_health_check_endpoints(client):
     assert res1.headers["x-frame-options"] == "DENY"
     assert "frame-ancestors 'none'" in res1.headers["content-security-policy"]
     assert "default-src 'self'" in res1.headers["content-security-policy"]
-    assert "script-src 'self';" in res1.headers["content-security-policy"]
+    assert "script-src 'self' https://static.cloudflareinsights.com;" in res1.headers["content-security-policy"]
+    assert "https://cloudflareinsights.com" in res1.headers["content-security-policy"]
     assert res1.headers["x-content-type-options"] == "nosniff"
 
     res2 = client.get("/api/health")

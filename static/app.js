@@ -21,7 +21,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // User & Authentication State
     user: null,
     idToken: localStorage.getItem('loafed_id_token') || null,
-    accessToken: localStorage.getItem('loafed_access_token') || null,
     authConfig: null,
     leaderboardPeriod: 'all',
     // Example preview & state preservation
@@ -32,7 +31,8 @@ document.addEventListener('DOMContentLoaded', () => {
     userSavedCatName: '',
     pendingLeaderboardIntent: false,
     submittedEntryId: null,
-    loadedHistoryId: null
+    loadedHistoryId: null,
+    challengeTarget: null
   };
 
   // Helper to re-render Lucide icons
@@ -535,6 +535,27 @@ document.addEventListener('DOMContentLoaded', () => {
       if (reportModal && !reportModal.classList.contains('hidden')) closeReportModal();
       if (confirmActionModal && !confirmActionModal.classList.contains('hidden')) closeConfirmModal(false);
       if (copyLinkModal && !copyLinkModal.classList.contains('hidden')) closeCopyLinkModal();
+      const authEl = document.getElementById('authModal');
+      if (authEl && !authEl.classList.contains('hidden')) closeAuthModal();
+      const submitEl = document.getElementById('submitModal');
+      if (submitEl && !submitEl.classList.contains('hidden')) closeSubmitModal();
+      const historyEl = document.getElementById('historyModal');
+      if (historyEl && !historyEl.classList.contains('hidden')) {
+        revokeHistoryThumbUrls();
+        historyEl.classList.add('hidden');
+      }
+      const certEl = document.getElementById('certificateModal');
+      if (certEl && !certEl.classList.contains('hidden')) closeCertificateModal();
+      const profileEl = document.getElementById('profileModal');
+      if (profileEl && !profileEl.classList.contains('hidden')) closeProfileModal();
+      const legalEl = document.getElementById('legalModal');
+      if (legalEl && !legalEl.classList.contains('hidden')) closeLegalModal();
+      const ovenEl = document.getElementById('ovenAlertModal');
+      if (ovenEl && !ovenEl.classList.contains('hidden')) ovenEl.classList.add('hidden');
+      const dqEl = document.getElementById('disqualificationModal');
+      if (dqEl && !dqEl.classList.contains('hidden')) dqEl.classList.add('hidden');
+      const delEl = document.getElementById('deleteAccountModal');
+      if (delEl && !delEl.classList.contains('hidden')) delEl.classList.add('hidden');
     }
   });
 
@@ -2001,6 +2022,35 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('resultBreadClass').textContent = result.bread_classification;
     document.getElementById('resultSummaryCritique').textContent = `"${result.summary_critique}"`;
 
+    // Head-to-Head Challenge Verdict Pill
+    const challengeVerdictPill = document.getElementById('challengeVerdictPill');
+    const challengeVerdictIcon = document.getElementById('challengeVerdictIcon');
+    const challengeVerdictText = document.getElementById('challengeVerdictText');
+    if (challengeVerdictPill && challengeVerdictText) {
+      if (state.challengeTarget && !isDemoMode && !state.isExamplePreset && result.is_cat !== false) {
+        const myScore = Number(result.overall_score || 0);
+        const targetScore = Number(state.challengeTarget.overall_score || 0);
+        const diff = myScore - targetScore;
+        const opponentName = state.challengeTarget.cat_name || 'Champion';
+        if (diff > 0) {
+          challengeVerdictPill.className = 'text-xs font-black px-3 py-1 rounded-lg border flex items-center gap-1.5 shadow-xs bg-emerald-100 text-emerald-950 border-emerald-400';
+          if (challengeVerdictIcon) challengeVerdictIcon.setAttribute('data-lucide', 'crown');
+          challengeVerdictText.textContent = `DETHRONED! +${diff.toFixed(2)} pts vs ${opponentName}`;
+        } else if (diff === 0) {
+          challengeVerdictPill.className = 'text-xs font-black px-3 py-1 rounded-lg border flex items-center gap-1.5 shadow-xs bg-amber-100 text-amber-950 border-amber-400';
+          if (challengeVerdictIcon) challengeVerdictIcon.setAttribute('data-lucide', 'scale');
+          challengeVerdictText.textContent = `DEAD HEAT! Tied ${opponentName}`;
+        } else {
+          challengeVerdictPill.className = 'text-xs font-black px-3 py-1 rounded-lg border flex items-center gap-1.5 shadow-xs bg-rose-100 text-rose-950 border-rose-300';
+          if (challengeVerdictIcon) challengeVerdictIcon.setAttribute('data-lucide', 'flame');
+          challengeVerdictText.textContent = `OUT-BAKED by ${Math.abs(diff).toFixed(2)} pts vs ${opponentName}`;
+        }
+        challengeVerdictPill.classList.remove('hidden');
+      } else {
+        challengeVerdictPill.classList.add('hidden');
+      }
+    }
+
     // Disqualification & Non-Feline Alert Handling
     if (result.is_cat === false) {
       if (disqualificationBanner) disqualificationBanner.classList.remove('hidden');
@@ -2478,6 +2528,28 @@ Certified by Loafed Inspection Engine`;
     });
   });
 
+  // 1-Tap Native Image File Share helper (Mobile browsers supporting navigator.canShare({ files }))
+  async function shareImageFromDataUrl(dataUrl, filename, title, text) {
+    if (!dataUrl || typeof navigator === 'undefined' || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') {
+      return false;
+    }
+    try {
+      const res = await fetch(dataUrl);
+      const blob = await res.blob();
+      const file = new File([blob], filename, { type: 'image/png' });
+      if (!navigator.canShare({ files: [file] })) {
+        return false;
+      }
+      await navigator.share({ files: [file], title, text });
+      return true;
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        return true;
+      }
+      return false;
+    }
+  }
+
   const shareScorecardBtn = document.getElementById('shareScorecardBtn');
   if (shareScorecardBtn) {
     shareScorecardBtn.addEventListener('click', async () => {
@@ -2486,9 +2558,27 @@ Certified by Loafed Inspection Engine`;
       const shareUrl = state.submittedEntryId
         ? `${window.location.origin}/loaf?id=${encodeURIComponent(state.submittedEntryId)}`
         : window.location.origin;
+      const shareTitle = `${r.cat_name || 'My Cat'} — Official Loaf Score`;
+      const shareText = `My cat ${r.cat_name || 'loaf'} scored ${formatScore(r.overall_score)}/100 (${r.grade_letter} — ${r.loaf_rank}) on LoafedAI! Can your cat beat this loaf?`;
+
+      // Try 1-tap native image file share on supported mobile browsers first
+      if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && typeof navigator.share === 'function') {
+        try {
+          const dataUrl = await generateStoryCard(r, false);
+          const safeName = (r.cat_name || 'subject').toLowerCase().replace(/[^a-z0-9]/g, '_');
+          const sharedFile = await shareImageFromDataUrl(
+            dataUrl,
+            `loaf_story_${safeName}.png`,
+            shareTitle,
+            `${shareText} ${shareUrl}`
+          );
+          if (sharedFile) return;
+        } catch (_) {}
+      }
+
       const shareData = {
-        title: `${r.cat_name || 'My Cat'} — Official Loaf Score`,
-        text: `My cat ${r.cat_name || 'loaf'} scored ${formatScore(r.overall_score)}/100 (${r.grade_letter} — ${r.loaf_rank}) on LoafedAI! Can your cat beat this loaf?`,
+        title: shareTitle,
+        text: shareText,
         url: shareUrl
       };
       if (navigator.share && navigator.canShare && navigator.canShare(shareData)) {
@@ -2516,14 +2606,26 @@ Certified by Loafed Inspection Engine`;
     });
   }
 
-  // Preload Mascot Emblem for Certificate
-  const mascotLogoImg = new Image();
-  mascotLogoImg.src = '/static/logo.png';
+  // Lazy-load Mascot Emblem only when generating Certificate or Story Card
+  let cachedMascotLogoImg = null;
+  async function getMascotLogoImage() {
+    if (cachedMascotLogoImg) return cachedMascotLogoImg;
+    let img = await loadImage('/static/logo.webp');
+    if (!img) img = await loadImage('/static/logo.png');
+    cachedMascotLogoImg = img;
+    return img;
+  }
 
-  // Helper to resolve active cat photo URL
+  // Helper to resolve active cat photo URL (respecting primaryPhotoIndex)
   function getActiveLoafImageUrl(result) {
-    if (state.photos && state.photos.length > 0 && state.photos[0].previewUrl) {
-      return state.photos[0].previewUrl;
+    if (state.photos && state.photos.length > 0) {
+      const idx = (state.primaryPhotoIndex >= 0 && state.primaryPhotoIndex < state.photos.length) ? state.primaryPhotoIndex : 0;
+      if (state.photos[idx] && state.photos[idx].previewUrl) {
+        return state.photos[idx].previewUrl;
+      }
+      if (state.photos[0] && state.photos[0].previewUrl) {
+        return state.photos[0].previewUrl;
+      }
     }
     if (state.activePresetKey && BENCHMARK_PRESETS[state.activePresetKey]) {
       const preset = BENCHMARK_PRESETS[state.activePresetKey];
@@ -2687,12 +2789,25 @@ Certified by Loafed Inspection Engine`;
     downloadStoryCardBtn.addEventListener('click', async () => {
       const res = state.currentResult || (activeModalCertResult || BENCHMARK_PRESETS.flash.result);
       if (!res) return;
-      await generateStoryCard(res, true);
-      showToast({
-        type: 'success',
-        title: 'Story Card Exported',
-        message: `Exported 1080x1920 9:16 vertical story card for ${res.cat_name || 'Subject'}.`
-      });
+      const dataUrl = await generateStoryCard(res, false);
+      const safeName = (res.cat_name || 'subject').toLowerCase().replace(/[^a-z0-9]/g, '_');
+      const shared = await shareImageFromDataUrl(
+        dataUrl,
+        `loaf_story_${safeName}.png`,
+        `${res.cat_name || 'My Cat'} — Official Loaf Story Card`,
+        `${res.cat_name || 'My cat'} scored ${formatScore(res.overall_score)}/100 (${res.grade_letter || ''}) on LoafedAI!`
+      );
+      if (!shared && dataUrl) {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `loaf_story_${safeName}.png`;
+        a.click();
+        showToast({
+          type: 'success',
+          title: 'Story Card Exported',
+          message: `Exported 1080x1920 9:16 vertical story card for ${res.cat_name || 'Subject'}.`
+        });
+      }
     });
   }
 
@@ -2702,7 +2817,7 @@ Certified by Loafed Inspection Engine`;
     const w = canvas.width;
     const h = canvas.height;
 
-    // Load active cat photo
+    // Load active cat photo & lazy-load mascot emblem
     let catImg = prefetchedImg;
     if (!catImg) {
       const imgUrl = getActiveLoafImageUrl(result);
@@ -2710,6 +2825,7 @@ Certified by Loafed Inspection Engine`;
         catImg = await loadImage(imgUrl);
       }
     }
+    const mascotLogoImg = await getMascotLogoImage();
 
     // 1. Background Antique Archival Parchment
     const bgGrad = ctx.createRadialGradient(w / 2, h / 2, 80, w / 2, h / 2, 720);
@@ -2751,7 +2867,7 @@ Certified by Loafed Inspection Engine`;
     drawCornerFlourish(ctx, w - 42, h - 42, -1, -1);
 
     // 3. Official Bureau Mascot Emblems in Header
-    if (mascotLogoImg.complete && mascotLogoImg.naturalWidth > 0) {
+    if (mascotLogoImg && mascotLogoImg.complete && mascotLogoImg.naturalWidth > 0) {
       try {
         ctx.drawImage(mascotLogoImg, 65, 58, 68, 58);
         ctx.drawImage(mascotLogoImg, w - 133, 58, 68, 58);
@@ -3090,7 +3206,7 @@ Certified by Loafed Inspection Engine`;
     const w = 1080;
     const h = 1920;
 
-    // Load active cat photo
+    // Load active cat photo & lazy-load mascot emblem
     let catImg = prefetchedImg;
     if (!catImg) {
       const imgUrl = getActiveLoafImageUrl(result);
@@ -3098,6 +3214,7 @@ Certified by Loafed Inspection Engine`;
         catImg = await loadImage(imgUrl);
       }
     }
+    const mascotLogoImg = await getMascotLogoImage();
 
     // 1. Archival Parchment Background
     const bgGrad = ctx.createRadialGradient(w / 2, 600, 100, w / 2, h / 2, 1200);
@@ -3304,11 +3421,15 @@ Certified by Loafed Inspection Engine`;
 
     // 7. Subscore Telemetry Progress Bars
     const subBarsY = 1470;
+    const getSubscore = (obj) => {
+      const val = obj && obj.score !== undefined && obj.score !== null ? Number(obj.score) : 0;
+      return Number.isFinite(val) ? val : 0;
+    };
     const criteria = [
-      { label: 'Paw Tuck (Limbs Concealed)', score: result.tuck ? result.tuck.score : 24 },
-      { label: 'Boule Bilateral Symmetry', score: result.symmetry ? result.symmetry.score : 23 },
-      { label: 'Spherical Compactness', score: result.compactness ? result.compactness.score : 24 },
-      { label: 'Tail Wrap Concealment', score: result.tail ? result.tail.score : 23 }
+      { label: 'Paw Tuck (Limbs Concealed)', score: getSubscore(result.paw_tuck) },
+      { label: 'Boule Bilateral Symmetry', score: getSubscore(result.crust_symmetry) },
+      { label: 'Spherical Compactness', score: getSubscore(result.elbow_compactness) },
+      { label: 'Tail Wrap Concealment', score: getSubscore(result.tail_tuck) }
     ];
 
     criteria.forEach((item, idx) => {
@@ -3338,7 +3459,7 @@ Certified by Loafed Inspection Engine`;
       ctx.fillStyle = '#9a3412';
       ctx.font = 'bold 18px -apple-system, sans-serif';
       ctx.textAlign = 'right';
-      ctx.fillText(`${item.score}/25`, 960, rowY + 18);
+      ctx.fillText(`${formatScore(item.score)}/25`, 960, rowY + 18);
     });
 
     // 8. Seal, Signature & Footer Call to Action
@@ -3424,12 +3545,25 @@ Certified by Loafed Inspection Engine`;
   if (modalDownloadStoryBtn) {
     modalDownloadStoryBtn.addEventListener('click', async () => {
       if (activeModalCertResult) {
-        await generateStoryCard(activeModalCertResult, true);
-        showToast({
-          type: 'success',
-          title: 'Story Card Downloaded',
-          message: `Exported 1080x1920 9:16 vertical story card for ${activeModalCertResult.cat_name}.`
-        });
+        const dataUrl = await generateStoryCard(activeModalCertResult, false);
+        const safeName = (activeModalCertResult.cat_name || 'subject').toLowerCase().replace(/[^a-z0-9]/g, '_');
+        const shared = await shareImageFromDataUrl(
+          dataUrl,
+          `loaf_story_${safeName}.png`,
+          `${activeModalCertResult.cat_name || 'My Cat'} — Official Loaf Story Card`,
+          `${activeModalCertResult.cat_name || 'My cat'} scored ${formatScore(activeModalCertResult.overall_score)}/100 (${activeModalCertResult.grade_letter || ''}) on LoafedAI!`
+        );
+        if (!shared && dataUrl) {
+          const a = document.createElement('a');
+          a.href = dataUrl;
+          a.download = `loaf_story_${safeName}.png`;
+          a.click();
+          showToast({
+            type: 'success',
+            title: 'Story Card Downloaded',
+            message: `Exported 1080x1920 9:16 vertical story card for ${activeModalCertResult.cat_name}.`
+          });
+        }
       }
     });
   }
@@ -3728,7 +3862,88 @@ Certified by Loafed Inspection Engine`;
     }
   }
 
+  let historyThumbObjectUrls = [];
+  function revokeHistoryThumbUrls() {
+    historyThumbObjectUrls.forEach(url => {
+      try { URL.revokeObjectURL(url); } catch (_) {}
+    });
+    historyThumbObjectUrls = [];
+  }
+
+  async function loadHistoryEntryById(id) {
+    const history = getSavedHistory();
+    const entry = history.find(h => h.id === id);
+    if (!entry) return false;
+
+    // Clean up previously active preview URLs to prevent memory leaks
+    state.photos.forEach(p => {
+      if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
+    });
+    state.photos = [];
+    state.userSavedPhotos = [];
+
+    // Clear preset indicators
+    state.isExamplePreset = false;
+    state.activePresetKey = null;
+
+    // Track loaded history entry ID
+    state.loadedHistoryId = id;
+
+    // Try to load full inspection with photos from IndexedDB
+    let fullRecord = null;
+    try {
+      fullRecord = await getInspectionFromIndexedDb(id);
+    } catch (dbErr) {
+      console.warn('Could not read from IndexedDB:', dbErr);
+    }
+
+    const resultToRender = (fullRecord && fullRecord.result) || entry.result;
+    state.currentResult = resultToRender;
+    state.gradeToken = (fullRecord && fullRecord.grade_token) || entry.grade_token || null;
+    state.canSubmit = fullRecord ? (fullRecord.can_submit !== false) : (entry.can_submit !== false);
+    state.primaryPhotoIndex = (fullRecord && fullRecord.primary_photo_index !== undefined)
+      ? fullRecord.primary_photo_index
+      : (entry.primary_photo_index || 0);
+    state.submittedEntryId = entry.submitted_entry_id || (fullRecord && fullRecord.submitted_entry_id) || null;
+
+    // Restore photos if available in fullRecord
+    if (fullRecord && Array.isArray(fullRecord.photos) && fullRecord.photos.length > 0) {
+      state.photos = fullRecord.photos.map((p, idx) => {
+        const blob = p.blob;
+        const file = blob instanceof File ? blob : new File([blob], p.name || `photo_${idx + 1}.jpg`, { type: p.type || blob.type || 'image/jpeg' });
+        return {
+          id: `cached_${id}_${idx}`,
+          file: file,
+          name: p.name || file.name,
+          angleType: p.angleType || (idx === 0 ? 'front' : (idx === 1 ? 'side' : (idx === 2 ? 'top' : 'angle'))),
+          previewUrl: URL.createObjectURL(file)
+        };
+      });
+
+      const pIdx = (state.primaryPhotoIndex >= 0 && state.primaryPhotoIndex < state.photos.length) ? state.primaryPhotoIndex : 0;
+      state.submittedPhotoBlob = state.photos[pIdx].file;
+    } else {
+      state.submittedPhotoBlob = null;
+    }
+
+    if (catNameInput && entry.result && entry.result.cat_name) {
+      catNameInput.value = entry.result.cat_name;
+    }
+
+    if (historyModal) {
+      revokeHistoryThumbUrls();
+      historyModal.classList.add('hidden');
+    }
+    renderResults(resultToRender, false);
+    updateSubmitButton();
+    if (typeof updateSubmitLeaderboardBtnState === 'function') {
+      updateSubmitLeaderboardBtnState();
+    }
+    return true;
+  }
+
   function renderHistoryModal() {
+    revokeHistoryThumbUrls();
     const history = getSavedHistory();
     updateMyBakeryStats(history);
     if (!historyListContainer) return;
@@ -3746,12 +3961,14 @@ Certified by Loafed Inspection Engine`;
     }
 
     historyListContainer.innerHTML = history.map((item) => {
-      const formattedDate = new Date(item.timestamp).toLocaleDateString('en-US', {
+      const safeId = escapeHtml(item.id);
+      const safeCatName = escapeHtml(item.cat_name);
+      const formattedDate = escapeHtml(new Date(item.timestamp).toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
         hour: 'numeric',
         minute: '2-digit'
-      });
+      }));
 
       const photoTag = item.has_cached_photos
         ? '<span class="inline-flex items-center gap-1 text-[9px] bg-orange-100 text-orange-800 font-semibold px-1.5 py-0.5 rounded border border-orange-200"><i data-lucide="camera" class="w-2.5 h-2.5"></i>Photos Cached</span>'
@@ -3761,16 +3978,21 @@ Certified by Loafed Inspection Engine`;
         ? `<a href="/loaf?id=${encodeURIComponent(item.submitted_entry_id)}" class="inline-flex items-center gap-1 text-[9px] bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold px-1.5 py-0.5 rounded border border-emerald-200 transition-colors" title="View official leaderboard entry"><i data-lucide="trophy" class="w-2.5 h-2.5 text-emerald-700"></i>Leaderboard</a>`
         : '';
 
+      const thumbSlot = item.has_cached_photos
+        ? `<div class="history-thumb-slot w-11 h-11 rounded-lg overflow-hidden border border-orange-200 bg-orange-100/60 shrink-0 hidden shadow-xs" data-thumb-id="${safeId}"></div>`
+        : '';
+
       return `
-        <div class="p-3.5 rounded-xl border border-orange-200/90 bg-orange-50/40 hover:bg-orange-50/80 transition-colors flex items-center justify-between gap-3 shadow-2xs" data-id="${escapeHtml(item.id)}">
-          <div class="flex items-center gap-3 min-w-0">
+        <div class="p-3.5 rounded-xl border border-orange-200/90 bg-orange-50/40 hover:bg-orange-50/80 transition-colors flex items-center justify-between gap-3 shadow-2xs" data-id="${safeId}">
+          <div class="flex items-center gap-2.5 min-w-0">
+            ${thumbSlot}
             <div class="w-11 h-11 rounded-lg bg-white border border-orange-200 flex flex-col items-center justify-center shrink-0 shadow-xs">
               <span class="text-xs font-black text-orange-700">${escapeHtml(formatScore(item.overall_score))}</span>
               <span class="text-[9px] font-bold text-stone-600 leading-none">${escapeHtml(item.grade_letter)}</span>
             </div>
             <div class="min-w-0">
               <div class="text-xs font-bold text-stone-900 truncate flex items-center gap-1.5 flex-wrap">
-                <span class="truncate">${escapeHtml(item.cat_name)}</span>
+                <span class="truncate">${safeCatName}</span>
                 ${photoTag}
                 ${leaderboardTag}
               </div>
@@ -3785,10 +4007,10 @@ Certified by Loafed Inspection Engine`;
                 <span class="hidden sm:inline">Loaf</span>
               </a>
             ` : ''}
-            <button class="view-history-entry-btn px-2.5 py-1.5 rounded-lg bg-white hover:bg-orange-100 text-orange-950 text-xs font-bold border border-orange-200 transition-colors shadow-2xs" data-id="${item.id}" aria-label="View inspection for ${item.cat_name}">
+            <button class="view-history-entry-btn px-2.5 py-1.5 rounded-lg bg-white hover:bg-orange-100 text-orange-950 text-xs font-bold border border-orange-200 transition-colors shadow-2xs" data-id="${safeId}" aria-label="View inspection for ${safeCatName}">
               View
             </button>
-            <button class="delete-history-entry-btn p-1.5 text-stone-600 hover:text-rose-600 transition-colors" data-id="${item.id}" title="Delete" aria-label="Delete saved inspection for ${item.cat_name}">
+            <button class="delete-history-entry-btn p-1.5 text-stone-600 hover:text-rose-600 transition-colors" data-id="${safeId}" title="Delete" aria-label="Delete saved inspection for ${safeCatName}">
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
             </button>
           </div>
@@ -3798,73 +4020,33 @@ Certified by Loafed Inspection Engine`;
 
     refreshIcons();
 
+    // Hydrate cached Bakery Passport thumbnails from IndexedDB asynchronously
+    historyListContainer.querySelectorAll('.history-thumb-slot').forEach(async (slot) => {
+      const id = slot.getAttribute('data-thumb-id');
+      if (!id) return;
+      try {
+        const record = await getInspectionFromIndexedDb(id);
+        if (!record || !Array.isArray(record.photos) || record.photos.length === 0) return;
+        const pIdx = (record.primary_photo_index >= 0 && record.primary_photo_index < record.photos.length) ? record.primary_photo_index : 0;
+        const blob = record.photos[pIdx] && record.photos[pIdx].blob;
+        if (!blob) return;
+        const objUrl = URL.createObjectURL(blob);
+        historyThumbObjectUrls.push(objUrl);
+        const img = document.createElement('img');
+        img.src = objUrl;
+        img.alt = (record.result && record.result.cat_name) ? `${record.result.cat_name} thumbnail` : 'Saved cat loaf';
+        img.className = 'w-full h-full object-cover';
+        img.loading = 'lazy';
+        slot.innerHTML = '';
+        slot.appendChild(img);
+        slot.classList.remove('hidden');
+      } catch (_) {}
+    });
+
     historyListContainer.querySelectorAll('.view-history-entry-btn').forEach(btn => {
       btn.addEventListener('click', async (e) => {
         const id = e.currentTarget.getAttribute('data-id');
-        const entry = history.find(h => h.id === id);
-        if (!entry) return;
-
-        // Clean up previously active preview URLs to prevent memory leaks
-        state.photos.forEach(p => {
-          if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
-        });
-        state.photos = [];
-        state.userSavedPhotos = [];
-
-        // Clear preset indicators
-        state.isExamplePreset = false;
-        state.activePresetKey = null;
-
-        // Track loaded history entry ID
-        state.loadedHistoryId = id;
-
-        // Try to load full inspection with photos from IndexedDB
-        let fullRecord = null;
-        try {
-          fullRecord = await getInspectionFromIndexedDb(id);
-        } catch (dbErr) {
-          console.warn('Could not read from IndexedDB:', dbErr);
-        }
-
-        const resultToRender = (fullRecord && fullRecord.result) || entry.result;
-        state.currentResult = resultToRender;
-        state.gradeToken = (fullRecord && fullRecord.grade_token) || entry.grade_token || null;
-        state.canSubmit = fullRecord ? (fullRecord.can_submit !== false) : (entry.can_submit !== false);
-        state.primaryPhotoIndex = (fullRecord && fullRecord.primary_photo_index !== undefined)
-          ? fullRecord.primary_photo_index
-          : (entry.primary_photo_index || 0);
-        state.submittedEntryId = entry.submitted_entry_id || (fullRecord && fullRecord.submitted_entry_id) || null;
-
-        // Restore photos if available in fullRecord
-        if (fullRecord && Array.isArray(fullRecord.photos) && fullRecord.photos.length > 0) {
-          state.photos = fullRecord.photos.map((p, idx) => {
-            const blob = p.blob;
-            const file = blob instanceof File ? blob : new File([blob], p.name || `photo_${idx + 1}.jpg`, { type: p.type || blob.type || 'image/jpeg' });
-            return {
-              id: `cached_${id}_${idx}`,
-              file: file,
-              name: p.name || file.name,
-              angleType: p.angleType || (idx === 0 ? 'front' : (idx === 1 ? 'side' : (idx === 2 ? 'top' : 'angle'))),
-              previewUrl: URL.createObjectURL(file)
-            };
-          });
-
-          const pIdx = (state.primaryPhotoIndex >= 0 && state.primaryPhotoIndex < state.photos.length) ? state.primaryPhotoIndex : 0;
-          state.submittedPhotoBlob = state.photos[pIdx].file;
-        } else {
-          state.submittedPhotoBlob = null;
-        }
-
-        if (catNameInput && entry.result && entry.result.cat_name) {
-          catNameInput.value = entry.result.cat_name;
-        }
-
-        historyModal.classList.add('hidden');
-        renderResults(resultToRender, false);
-        updateSubmitButton();
-        if (typeof updateSubmitLeaderboardBtnState === 'function') {
-          updateSubmitLeaderboardBtnState();
-        }
+        if (id) await loadHistoryEntryById(id);
       });
     });
 
@@ -3907,18 +4089,31 @@ Certified by Loafed Inspection Engine`;
 
   if (closeHistoryBtn) {
     closeHistoryBtn.addEventListener('click', () => {
+      revokeHistoryThumbUrls();
       historyModal.classList.add('hidden');
     });
   }
 
   if (dismissHistoryBtn) {
     dismissHistoryBtn.addEventListener('click', () => {
+      revokeHistoryThumbUrls();
       historyModal.classList.add('hidden');
     });
   }
 
   if (clearAllHistoryBtn) {
-    clearAllHistoryBtn.addEventListener('click', () => {
+    clearAllHistoryBtn.addEventListener('click', async () => {
+      const history = getSavedHistory();
+      if (!history.length) return;
+      const confirmed = await showConfirmModal({
+        title: 'Clear All Saved Loaves?',
+        subtitle: 'Local Inspection History',
+        message: `Permanently delete all ${history.length} saved cat loaf inspection${history.length === 1 ? '' : 's'} and cached photos from this browser? Published leaderboard entries will not be affected.`,
+        confirmText: 'Clear All History',
+        confirmIcon: 'trash-2',
+        isDanger: true
+      });
+      if (!confirmed) return;
       localStorage.removeItem('loafed_history');
       localStorage.removeItem('loafed_history_seen_id');
       clearAllInspectionsFromIndexedDb();
@@ -4180,7 +4375,21 @@ Certified by Loafed Inspection Engine`;
 
     const verifier = generateRandomString(64);
     const challenge = await sha256Base64Url(verifier);
+    const oauthState = generateRandomString(32);
     sessionStorage.setItem('pkce_code_verifier', verifier);
+    sessionStorage.setItem('oauth_state', oauthState);
+
+    // Persist pending publish intent & loaded history ID across Google OAuth redirect
+    if (state.pendingLeaderboardIntent) {
+      sessionStorage.setItem('oauth_pending_leaderboard_intent', '1');
+    } else {
+      sessionStorage.removeItem('oauth_pending_leaderboard_intent');
+    }
+    if (state.loadedHistoryId) {
+      sessionStorage.setItem('oauth_loaded_history_id', String(state.loadedHistoryId));
+    } else {
+      sessionStorage.removeItem('oauth_loaded_history_id');
+    }
 
     const redirectUri = window.location.origin + window.location.pathname;
     sessionStorage.setItem('pkce_redirect_uri', redirectUri);
@@ -4189,7 +4398,8 @@ Certified by Loafed Inspection Engine`;
       response_type: 'code',
       client_id: config.client_id,
       redirect_uri: redirectUri,
-      scope: 'openid email profile aws.cognito.signin.user.admin',
+      scope: 'openid email profile',
+      state: oauthState,
       code_challenge: challenge,
       code_challenge_method: 'S256'
     });
@@ -4207,12 +4417,24 @@ Certified by Loafed Inspection Engine`;
     const code = urlParams.get('code');
     if (!code) return;
 
+    const returnedState = urlParams.get('state');
+    const expectedState = sessionStorage.getItem('oauth_state');
     const verifier = sessionStorage.getItem('pkce_code_verifier');
     const redirectUri = sessionStorage.getItem('pkce_redirect_uri') || (window.location.origin + window.location.pathname);
+    const savedPendingIntent = sessionStorage.getItem('oauth_pending_leaderboard_intent') === '1';
+    const savedHistoryId = sessionStorage.getItem('oauth_loaded_history_id');
 
     window.history.replaceState({}, document.title, window.location.pathname);
+    sessionStorage.removeItem('oauth_state');
     sessionStorage.removeItem('pkce_code_verifier');
     sessionStorage.removeItem('pkce_redirect_uri');
+    sessionStorage.removeItem('oauth_pending_leaderboard_intent');
+    sessionStorage.removeItem('oauth_loaded_history_id');
+
+    if (!expectedState || returnedState !== expectedState) {
+      showToast({ type: 'error', title: 'Authentication Failed', message: 'Invalid login state. Please try signing in again.' });
+      return;
+    }
 
     if (!verifier) {
       console.warn('No PKCE verifier found in session.');
@@ -4242,10 +4464,6 @@ Certified by Loafed Inspection Engine`;
         localStorage.setItem('loafed_id_token', tokens.id_token);
         state.idToken = tokens.id_token;
       }
-      if (tokens.access_token) {
-        localStorage.setItem('loafed_access_token', tokens.access_token);
-        state.accessToken = tokens.access_token;
-      }
 
       parseUserFromToken();
       updateAuthUI();
@@ -4254,6 +4472,17 @@ Certified by Loafed Inspection Engine`;
         title: 'Welcome Baker!',
         message: `Signed in as ${state.user ? state.user.name : 'Baker'}.`
       });
+
+      // Restore graded loaf and resume leaderboard submission if user signed in to publish
+      if (savedHistoryId) {
+        const restored = await loadHistoryEntryById(savedHistoryId);
+        if (restored && savedPendingIntent && state.currentResult && state.currentResult.is_cat !== false) {
+          state.pendingLeaderboardIntent = false;
+          setTimeout(() => {
+            openSubmitModal();
+          }, 250);
+        }
+      }
     } catch (err) {
       console.error('Authentication error:', err);
       showToast({ type: 'error', title: 'Authentication Failed', message: err.message || 'Could not complete sign in.' });
@@ -4265,7 +4494,6 @@ Certified by Loafed Inspection Engine`;
     localStorage.removeItem('loafed_access_token');
     localStorage.removeItem('loafed_user_name');
     state.idToken = null;
-    state.accessToken = null;
     state.user = null;
     updateAuthUI();
     if (headerUserDropdown) headerUserDropdown.classList.add('hidden');
@@ -4374,10 +4602,6 @@ Certified by Loafed Inspection Engine`;
       localStorage.setItem('loafed_id_token', tokens.id_token);
       state.idToken = tokens.id_token;
     }
-    if (tokens.access_token) {
-      localStorage.setItem('loafed_access_token', tokens.access_token);
-      state.accessToken = tokens.access_token;
-    }
     parseUserFromToken();
     updateAuthUI();
     closeAuthModal();
@@ -4435,6 +4659,7 @@ Certified by Loafed Inspection Engine`;
     leaderboardList.innerHTML = entries.map((entry, idx) => {
       const rank = entry.rank || (idx + 1);
       let rankBadge = '';
+      const safeRank = escapeHtml(String(rank));
       if (rank === 1) {
         rankBadge = '<span class="w-7 h-7 rounded-xl bg-gradient-to-br from-amber-300 to-yellow-500 text-amber-950 flex items-center justify-center text-xs font-black shadow-xs border border-amber-400">1</span>';
       } else if (rank === 2) {
@@ -4442,26 +4667,27 @@ Certified by Loafed Inspection Engine`;
       } else if (rank === 3) {
         rankBadge = '<span class="w-7 h-7 rounded-xl bg-gradient-to-br from-amber-600 to-orange-700 text-amber-50 flex items-center justify-center text-xs font-black shadow-xs border border-amber-700">3</span>';
       } else {
-        rankBadge = `<span class="w-7 h-7 rounded-xl bg-orange-50 text-stone-700 flex items-center justify-center text-xs font-bold border border-orange-200">${rank}</span>`;
+        rankBadge = `<span class="w-7 h-7 rounded-xl bg-orange-50 text-stone-700 flex items-center justify-center text-xs font-bold border border-orange-200">${safeRank}</span>`;
       }
 
-      const thumb = entry.thumbnail_url || '/static/logo.png';
+      const thumb = escapeHtml(entry.thumbnail_url || '/static/logo.webp');
+      const entryId = escapeHtml(String(entry.entry_id || ''));
       const catName = escapeHtml(entry.cat_name || 'Anonymous Loaf');
       const bakerName = escapeHtml(entry.display_name || 'Baker');
       const score = entry.overall_score || 0;
-      const gradeLetter = entry.grade_letter || '';
+      const gradeLetter = escapeHtml(entry.grade_letter || '');
       const loafRank = escapeHtml(entry.loaf_rank || 'Artisan Loaf');
 
       let actionBtn = '';
       if (isMine) {
         actionBtn = `
-          <button class="delete-loaf-btn p-1.5 rounded-lg text-stone-600 hover:text-red-600 hover:bg-red-50 transition-colors ml-2" data-id="${entry.entry_id}" data-name="${catName}" aria-label="Delete ${catName} submission">
+          <button class="delete-loaf-btn p-1.5 rounded-lg text-stone-600 hover:text-red-600 hover:bg-red-50 transition-colors ml-2" data-id="${entryId}" data-name="${catName}" aria-label="Delete ${catName} submission">
             <i data-lucide="trash-2" class="w-4 h-4"></i>
           </button>
         `;
       } else {
         actionBtn = `
-          <button class="report-loaf-btn p-1.5 rounded-lg text-stone-600 hover:text-amber-700 hover:bg-orange-50 transition-colors ml-2" data-id="${entry.entry_id}" data-score="${formatScore(score)}" data-name="${catName}" aria-label="Report ${catName} submission" title="Report submission as inappropriate or non-cat">
+          <button class="report-loaf-btn p-1.5 rounded-lg text-stone-600 hover:text-amber-700 hover:bg-orange-50 transition-colors ml-2" data-id="${entryId}" data-score="${formatScore(score)}" data-name="${catName}" aria-label="Report ${catName} submission" title="Report submission as inappropriate or non-cat">
             <i data-lucide="flag" class="w-4 h-4"></i>
           </button>
         `;
@@ -5975,12 +6201,55 @@ Certified by Loafed Inspection Engine`;
     });
   }
 
+  // Head-to-Head Challenge Controller
+  const challengeActiveBanner = document.getElementById('challengeActiveBanner');
+  const challengeBannerText = document.getElementById('challengeBannerText');
+  const dismissChallengeBtn = document.getElementById('dismissChallengeBtn');
+
+  async function initChallengeFromUrl() {
+    const challengeId = new URLSearchParams(window.location.search).get('challenge');
+    if (!challengeId) return;
+    try {
+      const res = await fetch(`/api/loaf/${encodeURIComponent(challengeId)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      state.challengeTarget = {
+        entry_id: data.entry_id || challengeId,
+        cat_name: data.cat_name || 'Champion Loaf',
+        overall_score: Number(data.overall_score) || 0,
+        grade_letter: data.grade_letter || ''
+      };
+      if (challengeBannerText) {
+        challengeBannerText.textContent = `Challenging ${state.challengeTarget.cat_name} — Score to beat: ${formatScore(state.challengeTarget.overall_score)}`;
+      }
+      if (challengeActiveBanner) {
+        challengeActiveBanner.classList.remove('hidden');
+      }
+      refreshIcons();
+    } catch (err) {
+      console.warn('Could not load challenge target:', err);
+    }
+  }
+
+  if (dismissChallengeBtn) {
+    dismissChallengeBtn.addEventListener('click', () => {
+      state.challengeTarget = null;
+      if (challengeActiveBanner) challengeActiveBanner.classList.add('hidden');
+      const challengeVerdictPill = document.getElementById('challengeVerdictPill');
+      if (challengeVerdictPill) challengeVerdictPill.classList.add('hidden');
+      const url = new URL(window.location.href);
+      url.searchParams.delete('challenge');
+      window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
+    });
+  }
+
   // Initial Boot
   checkServerStatus();
   fetchAuthConfig();
   parseUserFromToken();
   updateAuthUI();
   handleAuthRedirectCallback();
+  initChallengeFromUrl();
   // Check for shared loaf query param
   const urlLoaf = new URLSearchParams(window.location.search).get('loaf') || new URLSearchParams(window.location.search).get('id');
   if (urlLoaf) {

@@ -235,32 +235,50 @@ class TestApiLeaderboard:
             res = client.get("/api/loaf/nonexistent_loaf_99999")
             assert res.status_code == 404
             assert "not found" in res.text.lower()
+            mock_table.scan.assert_not_called()
+
+    def test_report_entry_requires_authentication(self, client):
+        res = client.post("/api/leaderboard/report", json={"entry_id": "loaf_test_123", "reason": "offensive"})
+        assert res.status_code == 401
 
     def test_report_entry(self, client):
         mock_table = MagicMock()
-        mock_table.query.return_value = {
-            "Items": [{
-                "entry_id": "loaf_test_123",
-                "overall_score": 85,
-                "periods": ["ALL", "2026-10", "2026-W41"],
-                "report_count": 2,
-                "is_hidden": False
-            }]
-        }
-        mock_table.get_item.return_value = {"Item": {"report_count": 3, "is_hidden": False}}
+        mock_table.get_item.side_effect = [
+            {
+                "Item": {
+                    "pk": "ENTRY#loaf_test_123",
+                    "sk": "METADATA",
+                    "entry_id": "loaf_test_123",
+                    "overall_score": 85,
+                    "periods": ["ALL", "2026-10", "2026-W41"],
+                    "report_count": 2,
+                    "is_hidden": False
+                }
+            },
+            {"Item": {"report_count": 3, "is_hidden": False}},
+        ]
         mock_dynamo = MagicMock()
         mock_dynamo.Table.return_value = mock_table
 
-        with patch("app.get_boto3_session") as mock_session:
+        with patch("app.verify_cognito_token", return_value={"sub": "reporter_user_1"}), \
+             patch("app.get_boto3_session") as mock_session:
             mock_sess_inst = MagicMock()
             mock_sess_inst.resource.return_value = mock_dynamo
             mock_session.return_value = mock_sess_inst
 
-            res = client.post("/api/leaderboard/report", json={"entry_id": "loaf_test_123", "reason": "offensive"})
+            res = client.post(
+                "/api/leaderboard/report",
+                json={"entry_id": "loaf_test_123", "reason": "offensive"},
+                headers={"Authorization": "Bearer valid_token"},
+            )
             assert res.status_code == 200
             assert res.json()["success"] is True
             assert res.json()["is_hidden"] is True
             assert res.json()["already_reported"] is False
+
+        first_get_key = mock_table.get_item.call_args_list[0].kwargs["Key"]
+        assert first_get_key == {"pk": "ENTRY#loaf_test_123", "sk": "METADATA"}
+        mock_table.query.assert_not_called()
 
         transaction = mock_table.meta.client.transact_write_items.call_args.kwargs["TransactItems"]
         assert len(transaction) == 5  # One dedupe marker plus all-time, month, week, and metadata rows.
@@ -273,29 +291,36 @@ class TestApiLeaderboard:
         from botocore.exceptions import ClientError
 
         mock_table = MagicMock()
-        mock_table.query.return_value = {"Items": [{
-            "entry_id": "loaf_test_123",
-            "overall_score": 85,
-            "periods": ["ALL"],
-            "report_count": 3,
-            "is_hidden": True,
-        }]}
         mock_table.meta.client.transact_write_items.side_effect = ClientError(
             {"Error": {"Code": "TransactionCanceledException", "Message": "conditional check failed"}},
             "TransactWriteItems",
         )
         mock_table.get_item.side_effect = [
+            {"Item": {
+                "pk": "ENTRY#loaf_test_123",
+                "sk": "METADATA",
+                "entry_id": "loaf_test_123",
+                "overall_score": 85,
+                "periods": ["ALL"],
+                "report_count": 3,
+                "is_hidden": True,
+            }},
             {"Item": {"pk": "REPORT#loaf_test_123", "sk": "REPORTER#hashed"}},
             {"Item": {"report_count": 3, "is_hidden": True}},
         ]
         mock_dynamo = MagicMock()
         mock_dynamo.Table.return_value = mock_table
 
-        with patch("app.get_boto3_session") as mock_session:
+        with patch("app.verify_cognito_token", return_value={"sub": "reporter_user_1"}), \
+             patch("app.get_boto3_session") as mock_session:
             mock_sess_inst = MagicMock()
             mock_sess_inst.resource.return_value = mock_dynamo
             mock_session.return_value = mock_sess_inst
-            res = client.post("/api/leaderboard/report", json={"entry_id": "loaf_test_123"})
+            res = client.post(
+                "/api/leaderboard/report",
+                json={"entry_id": "loaf_test_123"},
+                headers={"Authorization": "Bearer valid_token"},
+            )
 
         assert res.status_code == 200
         assert res.json()["already_reported"] is True
@@ -399,4 +424,161 @@ class TestApiLeaderboard:
             assert len(all_time_put) == 1
             sk = all_time_put[0].kwargs["Item"]["sk"]
             assert sk.startswith("SCORE#092.24#")
+
+            # Verify S3 put_object sets immutable CacheControl
+            for s3_call in mock_s3.put_object.call_args_list:
+                assert s3_call.kwargs.get("CacheControl") == "public, max-age=31536000, immutable"
+
+    def test_submit_rejects_ungraded_image_in_slot_1(self, client, sample_image_bytes, sample_png_bytes):
+        graded_hash = hashlib.sha256(sample_image_bytes).hexdigest()
+        data = {
+            "cat_name": "Luna",
+            "overall_score": 94,
+            "grade_letter": "A+",
+            "can_submit": True,
+        }
+        token = app.generate_grade_token(data, image_hash=graded_hash, image_hashes=[graded_hash], can_submit=True)
+
+        with patch("app.verify_cognito_token", return_value={"sub": "user_123", "name": "LunaMom"}):
+            files = [
+                ("photos", ("graded.jpg", io.BytesIO(sample_image_bytes), "image/jpeg")),
+                ("photos", ("ungraded_injected.png", io.BytesIO(sample_png_bytes), "image/png")),
+            ]
+            form = {
+                "grade_token": token,
+                "cat_name": "Luna",
+                "display_name": "LunaMom",
+            }
+            res = client.post("/api/leaderboard/submit", data=form, files=files, headers={"Authorization": "Bearer valid_token"})
+            assert res.status_code == 400
+            assert "does not match the image certified during grading" in res.text
+
+    def test_submit_fails_closed_when_token_has_no_allowed_hashes(self, client, sample_image_bytes):
+        data = {
+            "cat_name": "Luna",
+            "overall_score": 94,
+            "grade_letter": "A+",
+            "can_submit": True,
+        }
+        token = app.generate_grade_token(data, image_hash=None, image_hashes=[], can_submit=True)
+
+        with patch("app.verify_cognito_token", return_value={"sub": "user_123", "name": "LunaMom"}):
+            files = [("photos", ("luna.jpg", io.BytesIO(sample_image_bytes), "image/jpeg"))]
+            form = {
+                "grade_token": token,
+                "cat_name": "Luna",
+                "display_name": "LunaMom",
+            }
+            res = client.post("/api/leaderboard/submit", data=form, files=files, headers={"Authorization": "Bearer valid_token"})
+            assert res.status_code == 400
+
+    def test_get_leaderboard_paginates_past_filtered_items_and_sets_cache_control(self, client):
+        app.clear_leaderboard_cache()
+        mock_table = MagicMock()
+        mock_table.query.side_effect = [
+            {
+                "Items": [
+                    {
+                        "entry_id": "loaf_visible_1",
+                        "cat_name": "Mochi",
+                        "display_name": "BakerA",
+                        "overall_score": 98,
+                        "grade_letter": "A+",
+                        "is_hidden": False,
+                        "report_count": 0,
+                    },
+                    {
+                        "entry_id": "loaf_reported_hidden",
+                        "cat_name": "HiddenCat",
+                        "display_name": "BakerB",
+                        "overall_score": 96,
+                        "grade_letter": "A+",
+                        "is_hidden": False,
+                        "report_count": 3,
+                    },
+                ],
+                "LastEvaluatedKey": {"pk": "PERIOD#ALL", "sk": "SCORE#096.00#loaf_reported_hidden"},
+            },
+            {
+                "Items": [
+                    {
+                        "entry_id": "loaf_visible_2",
+                        "cat_name": "Biscuit",
+                        "display_name": "BakerC",
+                        "overall_score": 95,
+                        "grade_letter": "A+",
+                        "is_hidden": False,
+                        "report_count": 0,
+                    },
+                ],
+            },
+        ]
+        mock_dynamo = MagicMock()
+        mock_dynamo.Table.return_value = mock_table
+
+        with patch("app.get_boto3_session") as mock_session:
+            mock_sess_inst = MagicMock()
+            mock_sess_inst.resource.return_value = mock_dynamo
+            mock_session.return_value = mock_sess_inst
+
+            res = client.get("/api/leaderboard?period=all&limit=2")
+
+        assert res.status_code == 200
+        assert res.headers.get("cache-control") == "public, max-age=15, stale-while-revalidate=30"
+        data = res.json()
+        assert data["count"] == 2
+        assert [e["entry_id"] for e in data["entries"]] == ["loaf_visible_1", "loaf_visible_2"]
+        assert [e["rank"] for e in data["entries"]] == [1, 2]
+        assert mock_table.query.call_count == 2
+
+    def test_serve_loaf_page_injects_escaped_dynamic_og_tags(self, client):
+        mock_table = MagicMock()
+        mock_table.get_item.return_value = {
+            "Item": {
+                "entry_id": "abc123456789",
+                "cat_name": 'Sir "Loaf" <script>',
+                "overall_score": 94.5,
+                "grade_letter": "A+",
+                "bread_classification": "Toasted Brioche",
+                "thumbnail_url": "https://cdn.example.test/thumbnails/abc123456789.webp",
+                "is_hidden": False,
+                "report_count": 0,
+            }
+        }
+        mock_dynamo = MagicMock()
+        mock_dynamo.Table.return_value = mock_table
+
+        with patch("app.get_boto3_session") as mock_session:
+            mock_sess_inst = MagicMock()
+            mock_sess_inst.resource.return_value = mock_dynamo
+            mock_session.return_value = mock_sess_inst
+
+            res_query = client.get("/loaf?id=abc123456789")
+            res_path = client.get("/loaf/abc123456789")
+
+        for res in (res_query, res_path):
+            assert res.status_code == 200
+            body = res.text
+            assert 'property="og:title" content="Sir &quot;Loaf&quot; &lt;script&gt; scored 94.5/100 (A+) - LoafedAI"' in body
+            assert 'name="twitter:title" content="Sir &quot;Loaf&quot; &lt;script&gt; scored 94.5/100 (A+) - LoafedAI"' in body
+            assert 'property="og:description" content="Sir &quot;Loaf&quot; &lt;script&gt; was certified as a Toasted Brioche with a 94.5/100 loaf score by LoafedAI."' in body
+            assert 'property="og:image" content="https://cdn.example.test/thumbnails/abc123456789.webp"' in body
+            assert 'name="twitter:image" content="https://cdn.example.test/thumbnails/abc123456789.webp"' in body
+            assert "<script>" not in body.split("</title>")[0]
+
+    def test_serve_loaf_page_falls_back_cleanly_on_miss_or_error(self, client):
+        mock_table = MagicMock()
+        mock_table.get_item.side_effect = RuntimeError("DynamoDB unavailable")
+        mock_dynamo = MagicMock()
+        mock_dynamo.Table.return_value = mock_table
+
+        with patch("app.get_boto3_session") as mock_session:
+            mock_sess_inst = MagicMock()
+            mock_sess_inst.resource.return_value = mock_dynamo
+            mock_session.return_value = mock_sess_inst
+
+            res = client.get("/loaf?id=missing_entry_999")
+
+        assert res.status_code == 200
+        assert "Certified Cat Loaf Inspection Scorecard" in res.text
 

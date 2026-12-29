@@ -1,6 +1,7 @@
 import os
 import re
 import io
+import html
 import json
 import asyncio
 import logging
@@ -26,7 +27,7 @@ from jwt.algorithms import RSAAlgorithm
 
 from fastapi import FastAPI, UploadFile, File, Form, Header, HTTPException, Request, BackgroundTasks
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, FileResponse, PlainTextResponse, Response
+from fastapi.responses import JSONResponse, FileResponse, PlainTextResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -92,17 +93,22 @@ async def request_validation_exception_handler(request: Request, exc: RequestVal
     logger.warning("Request validation failed method=%s path=%s problems=%s", request.method, request.url.path, message)
     return JSONResponse(status_code=422, content={"detail": message, "error_code": "REQUEST_VALIDATION_FAILED"})
 
-# Enable CORS for production and development
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "https://loafed.redersoft.com",
-        "https://main.d14utztk41y058.amplifyapp.com",
+# Enable CORS for production (and optional local development when explicitly enabled)
+CORS_ALLOW_ORIGINS = [
+    "https://loafed.redersoft.com",
+    "https://main.d14utztk41y058.amplifyapp.com",
+]
+if os.getenv("ENABLE_DEV_CORS", "false").lower() == "true":
+    CORS_ALLOW_ORIGINS.extend([
         "http://localhost:8000",
         "http://127.0.0.1:8000",
         "http://localhost:3000",
         "http://localhost:5173",
-    ],
+    ])
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ALLOW_ORIGINS,
     # The browser app uses bearer tokens, not cross-site cookies. Keep the
     # cross-origin surface explicit rather than granting wildcard capabilities.
     allow_credentials=False,
@@ -135,11 +141,11 @@ async def add_security_headers(request: Request, call_next):
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
-        "script-src 'self'; "
+        "script-src 'self' https://static.cloudflareinsights.com; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' data: https://fonts.gstatic.com; "
         "img-src 'self' data: blob: https:; "
-        "connect-src 'self' https://cognito-idp.us-east-1.amazonaws.com; "
+        "connect-src 'self' https://cognito-idp.us-east-1.amazonaws.com https://cloudflareinsights.com; "
         "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
     )
     if request.url.scheme == "https":
@@ -803,6 +809,8 @@ def verify_grade_token(grade_token: str) -> dict:
 
 def create_leaderboard_thumbnail(image_bytes: bytes) -> bytes:
     with Image.open(io.BytesIO(image_bytes)) as img:
+        if img.format == "JPEG":
+            img.draft("RGB", (1200, 1200))
         if img.mode in ("RGBA", "LA", "P"):
             rgb_img = Image.new("RGB", img.size, (255, 255, 255))
             if img.mode == "P":
@@ -814,7 +822,7 @@ def create_leaderboard_thumbnail(image_bytes: bytes) -> bytes:
 
         img.thumbnail((600, 600), Image.Resampling.LANCZOS)
         out = io.BytesIO()
-        img.save(out, format="WEBP", quality=82, method=6)
+        img.save(out, format="WEBP", quality=82, method=4)
         return out.getvalue()
 
 
@@ -1142,6 +1150,8 @@ async def get_status():
 # browser refreshes the page. Writes clear this cache immediately below.
 LEADERBOARD_CACHE: Dict[str, Any] = {}
 LEADERBOARD_CACHE_TTL_SECONDS = 10
+LEADERBOARD_CACHE_MAX_ENTRIES = 64
+MAX_LEADERBOARD_QUERY_PAGES = 5
 
 
 def clear_leaderboard_cache():
@@ -1824,12 +1834,13 @@ async def grade_loaf(
         # Multi-Key Failover Loop: iterate through available keys in pool
         for key_idx, active_key in enumerate(keys_to_try):
             key_id = active_key[-8:] if len(active_key) >= 8 else "key"
+            key_log_id = safe_identifier(active_key)
             client = genai.Client(api_key=active_key)
             success_for_key = False
 
             for attempt, model_candidate in enumerate(models_to_try):
                 try:
-                    logger.debug("Attempting Gemini generation key_suffix=%s key_position=%d key_count=%d model=%s", key_id, key_idx + 1, len(keys_to_try), model_candidate)
+                    logger.debug("Attempting Gemini generation key_id=%s key_position=%d key_count=%d model=%s", key_log_id, key_idx + 1, len(keys_to_try), model_candidate)
                     gen_config = types.GenerateContentConfig(
                         response_mime_type="application/json",
                         response_schema=LoafAnalysisResult,
@@ -1866,19 +1877,19 @@ async def grade_loaf(
                         or "timed out" in err_lower
                     )
                     if is_transient and attempt < len(models_to_try) - 1:
-                        logger.warning("Gemini model transient failure; retrying key_suffix=%s model=%s fallback_model=%s", key_id, model_candidate, models_to_try[attempt + 1])
+                        logger.warning("Gemini model transient failure; retrying key_id=%s model=%s fallback_model=%s", key_log_id, model_candidate, models_to_try[attempt + 1])
                         await asyncio.sleep(1.0)
                         continue
 
                     # 2. 429 Quota Exceeded -> put key on 15-minute cooldown and break to fail over to next key
                     if "RESOURCE_EXHAUSTED" in err_text or "429" in err_text or "quota" in err_lower:
                         key_exhaustion_tracker[key_id] = time.time() + 900
-                        logger.warning("Gemini key quota exhausted; entering cooldown key_suffix=%s", key_id)
+                        logger.warning("Gemini key quota exhausted; entering cooldown key_id=%s", key_log_id)
                         break
 
                     # 3. 403 / Invalid key -> break to fail over to next key
                     if "API_KEY_INVALID" in err_text or "403" in err_text or "unregistered" in err_text:
-                        logger.error("Gemini key rejected key_suffix=%s", key_id)
+                        logger.error("Gemini key rejected key_id=%s", key_log_id)
                         break
 
                     # 4. Content policy or 400 Bad Request
@@ -1886,11 +1897,11 @@ async def grade_loaf(
                         raise attempt_err
 
             if success_for_key:
-                logger.info("Loaf evaluation succeeded key_suffix=%s", key_id)
+                logger.info("Loaf evaluation succeeded key_id=%s", key_log_id)
                 break
             elif key_idx < len(keys_to_try) - 1:
-                next_kid = keys_to_try[key_idx + 1][-8:] if len(keys_to_try[key_idx + 1]) >= 8 else "next_key"
-                logger.warning("Failing over Gemini key key_suffix=%s next_key_suffix=%s", key_id, next_kid)
+                next_key_log_id = safe_identifier(keys_to_try[key_idx + 1])
+                logger.warning("Failing over Gemini key key_id=%s next_key_id=%s", key_log_id, next_key_log_id)
                 continue
 
         if not response or not response.text:
@@ -2694,12 +2705,12 @@ async def submit_to_leaderboard(
     if not validated_images:
         raise HTTPException(status_code=400, detail="Could not process submitted photo files. Please ensure valid JPEG, PNG, or WebP.")
 
-    # Cryptographic Image Binding check: confirm uploaded photos match audited photo hashes
+    # Cryptographic Image Binding check: confirm all uploaded photos match audited photo hashes
     allowed_hashes = set()
     if score_data.get("image_sha256"):
         allowed_hashes.add(score_data["image_sha256"])
     if score_data.get("image_hashes"):
-        allowed_hashes.update(score_data["image_hashes"])
+        allowed_hashes.update(h for h in score_data["image_hashes"] if h)
 
     uploaded_hashes = [hashlib.sha256(c).hexdigest() for c, _ in validated_images]
     if any(h in SAMPLE_IMAGE_HASHES for h in uploaded_hashes):
@@ -2707,7 +2718,7 @@ async def submit_to_leaderboard(
             status_code=400,
             detail="Benchmark and example cats cannot be submitted to the leaderboard. You can only submit a cat you photographed and uploaded yourself!"
         )
-    if allowed_hashes and not any(h in allowed_hashes for h in uploaded_hashes):
+    if not allowed_hashes or not all(h in allowed_hashes for h in uploaded_hashes):
         logger.warning("Image hash mismatch on leaderboard submission allowed_count=%d uploaded_count=%d", len(allowed_hashes), len(uploaded_hashes))
         raise HTTPException(
             status_code=400,
@@ -2800,7 +2811,8 @@ async def submit_to_leaderboard(
             Bucket=S3_BUCKET_NAME,
             Key=thumb_key,
             Body=primary_thumb_bytes,
-            ContentType="image/webp"
+            ContentType="image/webp",
+            CacheControl="public, max-age=31536000, immutable"
         )
     except Exception as e:
         logger.error(f"S3 primary thumbnail upload error: {e}", exc_info=True)
@@ -2808,17 +2820,18 @@ async def submit_to_leaderboard(
 
     thumbnail_url = f"https://{S3_BUCKET_NAME}.s3.amazonaws.com/{thumb_key}"
 
-    # 2. Upload all individual angle photos
+    # 2. Upload all individual angle photos (reusing primary thumbnail bytes for chosen_idx)
     angles = []
     for idx, (img_content, _) in enumerate(validated_images):
         angle_key = f"thumbnails/{entry_id}_angle_{idx}.webp"
-        angle_bytes = create_leaderboard_thumbnail(img_content)
+        angle_bytes = primary_thumb_bytes if idx == chosen_idx else create_leaderboard_thumbnail(img_content)
         try:
             s3_client.put_object(
                 Bucket=S3_BUCKET_NAME,
                 Key=angle_key,
                 Body=angle_bytes,
-                ContentType="image/webp"
+                ContentType="image/webp",
+                CacheControl="public, max-age=31536000, immutable"
             )
             angle_url = f"https://{S3_BUCKET_NAME}.s3.amazonaws.com/{angle_key}"
         except Exception as e:
@@ -2931,20 +2944,23 @@ async def submit_to_leaderboard(
 
 
 @app.get("/api/leaderboard")
-async def get_leaderboard(period: str = "all", limit: int = 50):
+async def get_leaderboard(response: Response, period: str = "all", limit: int = 50):
     """Retrieves leaderboard rankings sorted by overall score descending."""
+    canonical_period = period if period in ("month", "week") else "all"
     limit = min(max(1, limit), 100)
-    cache_key = f"{period}:{limit}"
+    response.headers["Cache-Control"] = "public, max-age=15, stale-while-revalidate=30"
+    cache_key = f"{canonical_period}:{limit}"
+    now_mono = time.monotonic()
     cached = LEADERBOARD_CACHE.get(cache_key)
-    if cached and time.monotonic() - cached["cached_at"] < LEADERBOARD_CACHE_TTL_SECONDS:
-        logger.debug("Leaderboard cache hit period=%s limit=%d", period, limit)
+    if cached and now_mono - cached["cached_at"] < LEADERBOARD_CACHE_TTL_SECONDS:
+        logger.debug("Leaderboard cache hit period=%s limit=%d", canonical_period, limit)
         return cached["payload"]
 
     now = datetime.now(timezone.utc)
 
-    if period == "month":
+    if canonical_period == "month":
         pk = f"PERIOD#{now.strftime('%Y-%m')}"
-    elif period == "week":
+    elif canonical_period == "week":
         pk = f"PERIOD#{now.strftime('%Y-W%W')}"
     else:
         pk = "PERIOD#ALL"
@@ -2953,44 +2969,63 @@ async def get_leaderboard(period: str = "all", limit: int = 50):
     ddb = session.resource("dynamodb")
     table = ddb.Table(DYNAMODB_TABLE_NAME)
 
+    entries = []
     try:
-        response = table.query(
-            KeyConditionExpression=Key("pk").eq(pk),
-            FilterExpression=Attr("is_hidden").ne(True),
-            ScanIndexForward=False,
-            Limit=limit,
-            ProjectionExpression="#entry_id, cat_name, display_name, overall_score, grade_letter, loaf_rank, bread_classification, thumbnail_url, created_at, is_hidden, report_count",
-            ExpressionAttributeNames={"#entry_id": "entry_id"}
-        )
-        raw_items = response.get("Items", [])
+        last_evaluated_key = None
+        pages = 0
+        while len(entries) < limit and pages < MAX_LEADERBOARD_QUERY_PAGES:
+            query_kwargs = {
+                "KeyConditionExpression": Key("pk").eq(pk),
+                "FilterExpression": Attr("is_hidden").ne(True),
+                "ScanIndexForward": False,
+                "Limit": limit,
+                "ProjectionExpression": "#entry_id, cat_name, display_name, overall_score, grade_letter, loaf_rank, bread_classification, thumbnail_url, created_at, is_hidden, report_count",
+                "ExpressionAttributeNames": {"#entry_id": "entry_id"},
+            }
+            if last_evaluated_key:
+                query_kwargs["ExclusiveStartKey"] = last_evaluated_key
+            ddb_resp = table.query(**query_kwargs)
+            pages += 1
+            for it in ddb_resp.get("Items", []):
+                if it.get("is_hidden") is True or int(it.get("report_count", 0)) >= 3:
+                    continue
+                entries.append({
+                    "rank": len(entries) + 1,
+                    "entry_id": it.get("entry_id", ""),
+                    "cat_name": it.get("cat_name", "Anonymous Loaf"),
+                    "display_name": it.get("display_name", "Anonymous Baker"),
+                    "overall_score": round(float(it.get("overall_score", 0)), 2),
+                    "grade_letter": it.get("grade_letter", ""),
+                    "loaf_rank": it.get("loaf_rank", ""),
+                    "bread_classification": it.get("bread_classification", ""),
+                    "thumbnail_url": it.get("thumbnail_url", ""),
+                    "created_at": it.get("created_at", "")
+                })
+                if len(entries) >= limit:
+                    break
+            last_evaluated_key = ddb_resp.get("LastEvaluatedKey")
+            if not last_evaluated_key:
+                break
     except Exception as e:
         logger.error(f"DynamoDB query error: {e}", exc_info=True)
-        raw_items = []
-
-    entries = []
-    for rank, it in enumerate(raw_items, start=1):
-        if it.get("is_hidden") is True or int(it.get("report_count", 0)) >= 3:
-            continue
-        entries.append({
-            "rank": rank,
-            "entry_id": it.get("entry_id", ""),
-            "cat_name": it.get("cat_name", "Anonymous Loaf"),
-            "display_name": it.get("display_name", "Anonymous Baker"),
-            "overall_score": round(float(it.get("overall_score", 0)), 2),
-            "grade_letter": it.get("grade_letter", ""),
-            "loaf_rank": it.get("loaf_rank", ""),
-            "bread_classification": it.get("bread_classification", ""),
-            "thumbnail_url": it.get("thumbnail_url", ""),
-            "created_at": it.get("created_at", "")
-        })
 
     payload = {
-        "period": period,
+        "period": canonical_period,
         "count": len(entries),
         "entries": entries
     }
-    LEADERBOARD_CACHE[cache_key] = {"cached_at": time.monotonic(), "payload": payload}
-    logger.debug("Leaderboard query completed period=%s limit=%d returned=%d", period, limit, len(entries))
+    if len(LEADERBOARD_CACHE) >= LEADERBOARD_CACHE_MAX_ENTRIES:
+        expired_keys = [
+            k for k, v in LEADERBOARD_CACHE.items()
+            if now_mono - v["cached_at"] >= LEADERBOARD_CACHE_TTL_SECONDS
+        ]
+        for k in expired_keys:
+            LEADERBOARD_CACHE.pop(k, None)
+        while len(LEADERBOARD_CACHE) >= LEADERBOARD_CACHE_MAX_ENTRIES:
+            oldest_key = min(LEADERBOARD_CACHE, key=lambda k: LEADERBOARD_CACHE[k]["cached_at"])
+            LEADERBOARD_CACHE.pop(oldest_key, None)
+    LEADERBOARD_CACHE[cache_key] = {"cached_at": now_mono, "payload": payload}
+    logger.debug("Leaderboard query completed period=%s limit=%d returned=%d", canonical_period, limit, len(entries))
     return payload
 
 
@@ -3036,30 +3071,19 @@ async def get_loaf_details(entry_id: str):
             except Exception as e:
                 logger.warning(f"DynamoDB get_item error for ENTRY#{entry_id}: {e}")
 
-            # 2. Query fallback on PERIOD#ALL
+            # 2. Bounded query fallback on PERIOD#ALL (never full table.scan)
             if not item:
                 try:
                     res = table.query(
                         KeyConditionExpression=Key("pk").eq("PERIOD#ALL"),
-                        FilterExpression=Attr("entry_id").eq(entry_id)
+                        FilterExpression=Attr("entry_id").eq(entry_id),
+                        Limit=100
                     )
                     items = res.get("Items", [])
                     if items:
                         item = items[0]
                 except Exception as e:
                     logger.warning(f"DynamoDB query fallback error for {entry_id}: {e}")
-
-            # 3. Table scan fallback for legacy items
-            if not item:
-                try:
-                    res = table.scan(
-                        FilterExpression=Attr("entry_id").eq(entry_id)
-                    )
-                    items = res.get("Items", [])
-                    if items:
-                        item = items[0]
-                except Exception as e:
-                    logger.warning(f"DynamoDB scan fallback error for {entry_id}: {e}")
         except Exception as e:
             logger.warning(f"DynamoDB connection error for {entry_id}: {e}")
 
@@ -3266,11 +3290,8 @@ async def report_leaderboard_entry(
         raise HTTPException(status_code=400, detail="Entry ID is invalid.")
 
     client_ip = get_client_ip(request)
-    if authorization:
-        claims = verify_cognito_token(authorization)
-        reporter_source = f"user:{claims['sub']}"
-    else:
-        reporter_source = f"ip:{client_ip}"
+    claims = verify_cognito_token(authorization)
+    reporter_source = f"user:{claims['sub']}"
     report_secret = require_configured_secret(SIGNATURE_SECRET, "SIGNATURE_SECRET")
     reporter_key = hmac.new(report_secret.encode("utf-8"), reporter_source.encode("utf-8"), hashlib.sha256).hexdigest()
     session = get_boto3_session()
@@ -3279,7 +3300,10 @@ async def report_leaderboard_entry(
 
     matching_item = None
     try:
-        if req.score is not None:
+        resp = table.get_item(Key={"pk": f"ENTRY#{entry_id}", "sk": "METADATA"})
+        matching_item = resp.get("Item")
+
+        if not matching_item and req.score is not None:
             sk = f"SCORE#{req.score:06.2f}#{entry_id}"
             resp = table.get_item(Key={"pk": "PERIOD#ALL", "sk": sk})
             matching_item = resp.get("Item")
@@ -3867,11 +3891,118 @@ async def serve_index():
 async def serve_leaderboard():
     return FileResponse(str(STATIC_DIR / "leaderboard.html"))
 
+def _lookup_loaf_og_entry(entry_id: str) -> Optional[dict]:
+    """Best-effort lookup of a loaf entry for server-side Open Graph metadata."""
+    preset_map = {
+        "hof_flash": (PRESET_FLASH, "https://loafed.redersoft.com/static/samples/flash_92_thumb.webp", "Flash"),
+        "hof_chonks": (PRESET_CHONKS_79, "https://loafed.redersoft.com/static/samples/chonks_79_thumb.webp", "Chonks"),
+        "hof_chonks_79": (PRESET_CHONKS_79, "https://loafed.redersoft.com/static/samples/chonks_79_thumb.webp", "Chonks"),
+        "hof_chonks_68": (PRESET_CHONKS_68, "https://loafed.redersoft.com/static/samples/chonks_68_thumb.webp", "Chonks"),
+        "hof_buttercup": (PRESET_FLASH, "https://loafed.redersoft.com/static/samples/flash_92_thumb.webp", "Flash"),
+    }
+    if entry_id in preset_map:
+        p_data, p_thumb, p_cat = preset_map[entry_id]
+        return {
+            "entry_id": entry_id,
+            "cat_name": p_cat,
+            "overall_score": round(float(p_data["overall_score"]), 2),
+            "grade_letter": p_data.get("grade_letter", ""),
+            "bread_classification": p_data.get("bread_classification", "Certified Cat Loaf"),
+            "thumbnail_url": p_thumb,
+        }
+
+    try:
+        session = get_boto3_session()
+        table = session.resource("dynamodb").Table(DYNAMODB_TABLE_NAME)
+        res = table.get_item(Key={"pk": f"ENTRY#{entry_id}", "sk": "METADATA"})
+        item = res.get("Item")
+        if not item or item.get("is_hidden") is True or int(item.get("report_count", 0)) >= 3:
+            return None
+        return item
+    except Exception as err:
+        logger.debug("Best-effort OG lookup failed entry_id=%s error=%s", entry_id, err)
+        return None
+
+
+def _inject_loaf_og_tags(raw_html: str, entry: dict, canonical_url: str) -> str:
+    """Injects escaped Open Graph and Twitter card metadata for a specific loaf entry."""
+    cat_name = str(entry.get("cat_name") or "Anonymous Loaf").strip()
+    score_val = round(float(entry.get("overall_score", 0)), 2)
+    score_str = f"{score_val:.2f}".rstrip("0").rstrip(".")
+    grade_letter = str(entry.get("grade_letter") or "").strip()
+    bread_class = str(entry.get("bread_classification") or "Certified Cat Loaf").strip()
+    raw_thumb = str(entry.get("thumbnail_url") or "").strip()
+    if raw_thumb.startswith("/"):
+        thumb_url = f"https://loafed.redersoft.com{raw_thumb}"
+    elif raw_thumb.startswith("https://") or raw_thumb.startswith("http://"):
+        thumb_url = raw_thumb
+    else:
+        thumb_url = "https://loafed.redersoft.com/static/logo.png"
+
+    grade_part = f" ({grade_letter})" if grade_letter else ""
+    og_title = f"{cat_name} scored {score_str}/100{grade_part} - LoafedAI"
+    og_desc = f"{cat_name} was certified as a {bread_class} with a {score_str}/100 loaf score by LoafedAI."
+
+    esc_title = html.escape(og_title, quote=True)
+    esc_desc = html.escape(og_desc, quote=True)
+    esc_image = html.escape(thumb_url, quote=True)
+    esc_url = html.escape(canonical_url, quote=True)
+
+    rendered = re.sub(
+        r"<title>.*?</title>",
+        lambda _: f"<title>{esc_title}</title>",
+        raw_html,
+        count=1,
+        flags=re.DOTALL,
+    )
+    meta_replacements = [
+        (r'(<meta\b[^>]*\bproperty="og:url"[^>]*\bcontent=")[^"]*(")', esc_url),
+        (r'(<meta\b[^>]*\bproperty="og:title"[^>]*\bcontent=")[^"]*(")', esc_title),
+        (r'(<meta\b[^>]*\bproperty="og:description"[^>]*\bcontent=")[^"]*(")', esc_desc),
+        (r'(<meta\b[^>]*\bproperty="og:image"[^>]*\bcontent=")[^"]*(")', esc_image),
+        (r'(<meta\b[^>]*\bname="twitter:url"[^>]*\bcontent=")[^"]*(")', esc_url),
+        (r'(<meta\b[^>]*\bname="twitter:title"[^>]*\bcontent=")[^"]*(")', esc_title),
+        (r'(<meta\b[^>]*\bname="twitter:description"[^>]*\bcontent=")[^"]*(")', esc_desc),
+        (r'(<meta\b[^>]*\bname="twitter:image"[^>]*\bcontent=")[^"]*(")', esc_image),
+    ]
+    for pattern, escaped_val in meta_replacements:
+        rendered = re.sub(
+            pattern,
+            lambda m, val=escaped_val: f"{m.group(1)}{val}{m.group(2)}",
+            rendered,
+            count=1,
+        )
+    return rendered
+
+
 @app.get("/loaf")
 @app.get("/loaf.html")
 @app.get("/loaf/{entry_id}")
-async def serve_loaf_page(entry_id: Optional[str] = None):
-    return FileResponse(str(STATIC_DIR / "loaf.html"))
+async def serve_loaf_page(entry_id: Optional[str] = None, id: Optional[str] = None):
+    loaf_file = STATIC_DIR / "loaf.html"
+    target_id = (entry_id or id or "").strip()
+    if not target_id or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", target_id):
+        return FileResponse(str(loaf_file))
+
+    entry = _lookup_loaf_og_entry(target_id)
+    if not entry:
+        return FileResponse(str(loaf_file))
+
+    try:
+        raw_html = loaf_file.read_text(encoding="utf-8")
+        canonical_url = (
+            f"https://loafed.redersoft.com/loaf/{urllib.parse.quote(target_id)}"
+            if entry_id
+            else f"https://loafed.redersoft.com/loaf?id={urllib.parse.quote(target_id)}"
+        )
+        rendered_html = _inject_loaf_og_tags(raw_html, entry, canonical_url)
+        return HTMLResponse(
+            content=rendered_html,
+            headers={"Cache-Control": "public, max-age=60, stale-while-revalidate=300"},
+        )
+    except Exception as err:
+        logger.warning("Failed to render dynamic OG tags entry_id=%s error=%s", target_id, err)
+        return FileResponse(str(loaf_file))
 
 @app.get("/terms")
 @app.get("/terms.html")

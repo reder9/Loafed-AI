@@ -7,7 +7,6 @@ document.addEventListener('DOMContentLoaded', () => {
     entries: [],
     user: null,
     idToken: localStorage.getItem('loafed_id_token') || null,
-    accessToken: localStorage.getItem('loafed_access_token') || null,
     authConfig: null
   };
 
@@ -273,8 +272,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const loafDetailsDownloadCertBtn = document.getElementById('loafDetailsDownloadCertBtn');
   const loafDetailsPublicVerificationNote = document.getElementById('loafDetailsPublicVerificationNote');
   const certificateCanvas = document.getElementById('certificateCanvas');
-  const mascotLogoImg = new Image();
-  mascotLogoImg.src = '/static/logo.png';
+  let cachedMascotLogoImg = null;
+  async function getMascotLogoImage() {
+    if (cachedMascotLogoImg) return cachedMascotLogoImg;
+    let img = await loadImage('/static/logo.webp');
+    if (!img) img = await loadImage('/static/logo.png');
+    cachedMascotLogoImg = img;
+    return img;
+  }
   const loafDetailsShareUrlInput = document.getElementById('loafDetailsShareUrlInput');
   const copyLoafShareUrlBtn = document.getElementById('copyLoafShareUrlBtn');
   const modalNativeShareBtn = document.getElementById('modalNativeShareBtn');
@@ -699,7 +704,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const verifier = generateRandomString(64);
     const challenge = await sha256Base64Url(verifier);
+    const oauthState = generateRandomString(32);
     sessionStorage.setItem('pkce_code_verifier', verifier);
+    sessionStorage.setItem('oauth_state', oauthState);
 
     const redirectUri = window.location.origin + window.location.pathname;
     sessionStorage.setItem('pkce_redirect_uri', redirectUri);
@@ -708,7 +715,8 @@ document.addEventListener('DOMContentLoaded', () => {
       response_type: 'code',
       client_id: config.client_id,
       redirect_uri: redirectUri,
-      scope: 'openid email profile aws.cognito.signin.user.admin',
+      scope: 'openid email profile',
+      state: oauthState,
       code_challenge: challenge,
       code_challenge_method: 'S256'
     });
@@ -726,12 +734,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const code = urlParams.get('code');
     if (!code) return;
 
+    const returnedState = urlParams.get('state');
+    const expectedState = sessionStorage.getItem('oauth_state');
     const verifier = sessionStorage.getItem('pkce_code_verifier');
     const redirectUri = sessionStorage.getItem('pkce_redirect_uri') || (window.location.origin + window.location.pathname);
 
     window.history.replaceState({}, document.title, window.location.pathname + (window.location.hash || ''));
+    sessionStorage.removeItem('oauth_state');
     sessionStorage.removeItem('pkce_code_verifier');
     sessionStorage.removeItem('pkce_redirect_uri');
+
+    if (!expectedState || returnedState !== expectedState) {
+      showToast({ type: 'error', title: 'Authentication Failed', message: 'Invalid login state. Please try signing in again.' });
+      return;
+    }
 
     if (!verifier) {
       console.warn('No PKCE verifier found in session.');
@@ -761,10 +777,6 @@ document.addEventListener('DOMContentLoaded', () => {
         localStorage.setItem('loafed_id_token', tokens.id_token);
         state.idToken = tokens.id_token;
       }
-      if (tokens.access_token) {
-        localStorage.setItem('loafed_access_token', tokens.access_token);
-        state.accessToken = tokens.access_token;
-      }
 
       parseUserFromToken();
       updateAuthUI();
@@ -789,7 +801,6 @@ document.addEventListener('DOMContentLoaded', () => {
     localStorage.removeItem('loafed_access_token');
     localStorage.removeItem('loafed_user_name');
     state.idToken = null;
-    state.accessToken = null;
     state.user = null;
     updateAuthUI();
     if (headerUserDropdown) headerUserDropdown.classList.add('hidden');
@@ -879,10 +890,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tokens.id_token) {
       localStorage.setItem('loafed_id_token', tokens.id_token);
       state.idToken = tokens.id_token;
-    }
-    if (tokens.access_token) {
-      localStorage.setItem('loafed_access_token', tokens.access_token);
-      state.accessToken = tokens.access_token;
     }
     parseUserFromToken();
     updateAuthUI();
@@ -1064,12 +1071,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const w = canvas.width;
     const h = canvas.height;
 
-    // Load active cat photo
+    // Load active cat photo & lazy-load mascot emblem
     let catImg = null;
     const imgUrl = (result.photo_urls && result.photo_urls[0]) || result.thumbnail_url || null;
     if (imgUrl) {
       catImg = await loadImage(imgUrl);
     }
+    const mascotLogoImg = await getMascotLogoImage();
 
     // 1. Background Antique Archival Parchment
     const bgGrad = ctx.createRadialGradient(w / 2, h / 2, 80, w / 2, h / 2, 720);
@@ -1734,6 +1742,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (confirmActionModal && !confirmActionModal.classList.contains('hidden')) closeConfirmModal(false);
       if (copyLinkModal && !copyLinkModal.classList.contains('hidden')) closeCopyLinkModal();
       if (photoLightboxModal && !photoLightboxModal.classList.contains('hidden')) closePhotoLightbox();
+      if (authModal && !authModal.classList.contains('hidden')) closeAuthModal();
+      if (profileModal && !profileModal.classList.contains('hidden')) closeProfileModal();
+      if (deleteAccountModal && !deleteAccountModal.classList.contains('hidden')) deleteAccountModal.classList.add('hidden');
     }
   });
 
@@ -1845,9 +1856,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const entryId = escapeHtml(String(entry.entry_id || ''));
       const catName = escapeHtml(entry.cat_name || 'Anonymous Loaf');
       const bakerName = escapeHtml(entry.display_name || 'Baker');
-      const thumb = entry.thumbnail_url || '/static/logo.png';
+      const thumb = escapeHtml(entry.thumbnail_url || '/static/logo.webp');
       const score = entry.overall_score || 0;
-      const grade = entry.grade_letter || '';
+      const grade = escapeHtml(entry.grade_letter || '');
       const rankTitle = escapeHtml(entry.loaf_rank || 'Artisan Loaf');
 
       return `
@@ -1933,12 +1944,12 @@ document.addEventListener('DOMContentLoaded', () => {
         rankBadge = `<span class="w-8 h-8 rounded-xl bg-orange-50 text-stone-700 flex items-center justify-center text-xs font-bold border border-orange-200">${rank}</span>`;
       }
 
-      const thumb = entry.thumbnail_url || '/static/logo.png';
+      const thumb = escapeHtml(entry.thumbnail_url || '/static/logo.webp');
       const entryId = escapeHtml(String(entry.entry_id || ''));
       const catName = escapeHtml(entry.cat_name || 'Anonymous Loaf');
       const bakerName = escapeHtml(entry.display_name || 'Baker');
       const score = entry.overall_score || 0;
-      const gradeLetter = entry.grade_letter || '';
+      const gradeLetter = escapeHtml(entry.grade_letter || '');
       const loafRank = escapeHtml(entry.loaf_rank || 'Artisan Loaf');
       const bread = escapeHtml(entry.bread_classification || 'Brioche');
 
